@@ -1,0 +1,109 @@
+import mongoose from 'mongoose';
+import request from 'supertest';
+import { createApp } from '../app';
+import { connectDb, disconnectDb } from '../db/connect';
+import { signToken } from '../middleware/auth';
+import { Institution, SchoolClass } from '../models';
+import { seedCore } from '../seed/core';
+
+const uri = process.env.MONGODB_URI_TEST;
+const describeDb = uri ? describe : describe.skip;
+
+describeDb('S04 API contract (with a database)', () => {
+  jest.setTimeout(60_000);
+  const app = createApp();
+  let institutionId = '';
+  let classId = '';
+  let managementToken = '';
+
+  beforeAll(async () => {
+    await connectDb(uri);
+    await mongoose.connection.dropDatabase();
+    await seedCore();
+    const institution = await Institution.findOne({ name: 'בית ספר לדוגמה' }).lean();
+    if (!institution) throw new Error('S04 integration test seed did not create its institution');
+    institutionId = String(institution._id);
+    const schoolClass = await SchoolClass.findOne({ institutionId }).lean();
+    if (!schoolClass) throw new Error('S04 integration test seed did not create a class');
+    classId = String(schoolClass._id);
+    managementToken = signToken({
+      sub: String(new mongoose.Types.ObjectId()),
+      institutionId,
+      roles: ['management'],
+    });
+  });
+
+  afterAll(async () => {
+    await mongoose.connection.dropDatabase();
+    await disconnectDb();
+  });
+
+  it('returns a paged class response in the OpenAPI shape', async () => {
+    const response = await request(app)
+      .get('/api/classes?page=1&size=2&sort=name')
+      .set('Authorization', `Bearer ${managementToken}`);
+
+    expect(response.status).toBe(200);
+    expect(Object.keys(response.body).sort()).toEqual(['items', 'page', 'size', 'total']);
+    expect(response.body.items).toHaveLength(2);
+    expect(Object.keys(response.body.items[0]).sort()).toEqual(
+      ['grade', 'homeroomTeacherId', 'homeroomTeacherName', 'id', 'name', 'studentCount'].sort(),
+    );
+    expect(response.body.page).toBe(1);
+    expect(response.body.size).toBe(2);
+  });
+
+  it('creates classes and groups and returns them using the same API shapes', async () => {
+    const createdClass = await request(app)
+      .post('/api/classes')
+      .set('Authorization', `Bearer ${managementToken}`)
+      .send({ name: 'S04 בדיקה', grade: 'י' });
+    expect(createdClass.status).toBe(201);
+    expect(typeof createdClass.body.id).toBe('string');
+
+    const createdGroup = await request(app)
+      .post('/api/groups')
+      .set('Authorization', `Bearer ${managementToken}`)
+      .send({ name: 'S04 קבוצה לבדיקה', type: 'study', classIds: [classId] });
+    expect(createdGroup.status).toBe(201);
+    expect(typeof createdGroup.body.id).toBe('string');
+
+    const classes = await request(app)
+      .get('/api/classes?q=S04%20בדיקה')
+      .set('Authorization', `Bearer ${managementToken}`);
+    expect(classes.status).toBe(200);
+    expect(classes.body.items).toHaveLength(1);
+    expect(classes.body.items[0]).toMatchObject({
+      id: createdClass.body.id,
+      name: 'S04 בדיקה',
+      grade: 'י',
+      homeroomTeacherName: null,
+      studentCount: 0,
+    });
+
+    const groups = await request(app)
+      .get('/api/groups?q=S04%20קבוצה&type=study')
+      .set('Authorization', `Bearer ${managementToken}`);
+    expect(groups.status).toBe(200);
+    expect(groups.body.items).toHaveLength(1);
+    expect(Object.keys(groups.body.items[0]).sort()).toEqual(
+      [
+        'classIds',
+        'gradeLevel',
+        'id',
+        'memberCount',
+        'name',
+        'studentIds',
+        'subjectId',
+        'teacherId',
+        'type',
+      ].sort(),
+    );
+    expect(groups.body.items[0]).toMatchObject({
+      id: createdGroup.body.id,
+      classIds: [classId],
+      studentIds: [],
+      memberCount: 0,
+    });
+  });
+});

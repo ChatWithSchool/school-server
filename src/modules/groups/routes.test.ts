@@ -12,6 +12,13 @@ describe('groups (without a database)', () => {
     const res = await request(app).get('/api/groups');
     expect(res.status).toBe(401);
   });
+  it('rejects invalid pagination and sort query parameters', async () => {
+    const res = await request(app)
+      .get('/api/groups?size=101&sort=unknown')
+      .set('Authorization', `Bearer ${token(['management'])}`);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
   it('validates the body', () => {
     expect(createGroupSchema.safeParse({ name: '' }).success).toBe(false);
     expect(createGroupSchema.safeParse({ name: 'שם תקין' }).success).toBe(true);

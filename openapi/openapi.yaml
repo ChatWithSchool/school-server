@@ -826,6 +826,39 @@ paths:
       - S04
       x-devs:
       - A-03
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: grade
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [name, -name, grade, -grade]
+          default: name
       security:
       - bearerAuth: []
       responses:
@@ -856,11 +889,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/CreateClass'
       responses:
         '201':
           description: נוצר
@@ -879,6 +912,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /classes/{id}/attendance/monthly:
     get:
       tags:
@@ -1303,6 +1338,45 @@ paths:
       - S04
       x-devs:
       - A-03
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [study, special]
+      - name: gradeLevel
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [name, -name, type]
+          default: name
       security:
       - bearerAuth: []
       responses:
@@ -1333,11 +1407,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/CreateGroup'
       responses:
         '201':
           description: נוצר
@@ -1356,6 +1430,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /groups/{id}/members:
     put:
       tags:
@@ -4049,10 +4125,31 @@ components:
         name: *id001
         grade: *id001
         homeroomTeacherId: *id001
+        homeroomTeacherName:
+          type: string
+          nullable: true
         studentCount:
           type: integer
       required:
       - id
+      - name
+      - grade
+      - homeroomTeacherName
+      - studentCount
+    CreateClass:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        grade:
+          type: string
+          minLength: 1
+          maxLength: 20
+        homeroomTeacherId:
+          type: string
+      required:
       - name
       - grade
     Subject:
@@ -4698,6 +4795,10 @@ components:
         teacherId:
           type: string
           nullable: true
+        classIds:
+          type: array
+          items:
+            type: string
         studentIds:
           type: array
           items:
@@ -4711,8 +4812,33 @@ components:
       - gradeLevel
       - subjectId
       - teacherId
+      - classIds
       - studentIds
       - memberCount
+    CreateGroup:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        type:
+          type: string
+          enum: [study, special]
+          default: study
+        gradeLevel:
+          type: string
+          nullable: true
+        subjectId:
+          type: string
+        teacherId:
+          type: string
+        classIds:
+          type: array
+          items:
+            type: string
+      required:
+      - name
     ImportJob:
       type: object
       properties:
@@ -6338,6 +6464,12 @@ components:
       required:
       - items
   responses:
+    Conflict:
+      description: רשומה עם אותם נתונים כבר קיימת (DUPLICATE)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     ValidationError:
       description: הנתונים שנשלחו אינם תקינים (VALIDATION_ERROR)
       content:
