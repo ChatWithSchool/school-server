@@ -119,10 +119,6 @@ router.post(
     const yearId = await getActiveYearId(institutionId);
     if (!yearId) throw new AppError(400, 'VALIDATION_ERROR', 'לא מוגדרת שנת לימודים פעילה');
 
-    if (body.homeroomTeacherId && !Types.ObjectId.isValid(body.homeroomTeacherId)) {
-      throw new AppError(400, 'BAD_ID', 'מזהה המחנך אינו תקין');
-    }
-
     if (body.homeroomTeacherId) {
       const teacher = await User.findOne({
         _id: body.homeroomTeacherId,

@@ -28,6 +28,22 @@ describe('classes (without a database)', () => {
   it('validates class creation fields', () => {
     expect(createClassSchema.safeParse({ name: '', grade: '' }).success).toBe(false);
     expect(createClassSchema.safeParse({ name: 'ז1', grade: 'ז' }).success).toBe(true);
+    expect(
+      createClassSchema.safeParse({
+        name: 'ז1',
+        grade: 'ז',
+        homeroomTeacherId: 'not-an-object-id',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('returns the contract validation error for a malformed teacher ID', async () => {
+    const res = await request(app)
+      .post('/api/classes')
+      .set('Authorization', `Bearer ${token(['management'])}`)
+      .send({ name: 'ז1', grade: 'ז', homeroomTeacherId: 'not-an-object-id' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('allows management to reach validation', async () => {

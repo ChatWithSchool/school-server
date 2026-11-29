@@ -129,20 +129,6 @@ router.post(
     const yearId = await getActiveYearId(institutionId);
     if (!yearId) throw new AppError(400, 'VALIDATION_ERROR', 'לא מוגדרת שנת לימודים פעילה');
 
-    for (const [field, value] of [
-      ['subjectId', body.subjectId],
-      ['teacherId', body.teacherId],
-    ] as const) {
-      if (value && !Types.ObjectId.isValid(value)) {
-        throw new AppError(400, 'BAD_ID', `מזהה ${field} אינו תקין`);
-      }
-    }
-    for (const classId of body.classIds ?? []) {
-      if (!Types.ObjectId.isValid(classId)) {
-        throw new AppError(400, 'BAD_ID', 'מזהה כיתה אינו תקין');
-      }
-    }
-
     if (body.subjectId) {
       const subject = await Subject.findOne({
         _id: body.subjectId,

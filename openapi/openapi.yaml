@@ -904,6 +904,8 @@ paths:
                 properties:
                   id:
                     type: string
+                required:
+                - id
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -1422,6 +1424,8 @@ paths:
                 properties:
                   id:
                     type: string
+                required:
+                - id
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -4149,6 +4153,9 @@ components:
           maxLength: 20
         homeroomTeacherId:
           type: string
+          minLength: 24
+          maxLength: 24
+          pattern: '^[a-fA-F0-9]{24}$'
       required:
       - name
       - grade
@@ -4829,14 +4836,25 @@ components:
         gradeLevel:
           type: string
           nullable: true
+          minLength: 1
+          maxLength: 20
         subjectId:
           type: string
+          minLength: 24
+          maxLength: 24
+          pattern: '^[a-fA-F0-9]{24}$'
         teacherId:
           type: string
+          minLength: 24
+          maxLength: 24
+          pattern: '^[a-fA-F0-9]{24}$'
         classIds:
           type: array
           items:
             type: string
+            minLength: 24
+            maxLength: 24
+            pattern: '^[a-fA-F0-9]{24}$'
       required:
       - name
     ImportJob:

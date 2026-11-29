@@ -3,7 +3,10 @@ import { z } from 'zod';
 export const createClassSchema = z.object({
   name: z.string().trim().min(2, 'חובה שם כיתה').max(80),
   grade: z.string().trim().min(1, 'חובה שכבה').max(20),
-  homeroomTeacherId: z.string().trim().min(1).optional(),
+  homeroomTeacherId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, 'מזהה המחנך אינו תקין')
+    .optional(),
 });
 
 export const classListQuerySchema = z.object({

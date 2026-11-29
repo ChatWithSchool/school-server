@@ -22,6 +22,17 @@ describe('groups (without a database)', () => {
   it('validates the body', () => {
     expect(createGroupSchema.safeParse({ name: '' }).success).toBe(false);
     expect(createGroupSchema.safeParse({ name: 'שם תקין' }).success).toBe(true);
+    expect(createGroupSchema.safeParse({ name: 'שם תקין', classIds: ['invalid'] }).success).toBe(
+      false,
+    );
+  });
+  it('returns the contract validation error for malformed reference IDs', async () => {
+    const res = await request(app)
+      .post('/api/groups')
+      .set('Authorization', `Bearer ${token(['management'])}`)
+      .send({ name: 'קבוצה תקינה', classIds: ['invalid'] });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
   it('rejects an invalid body with the uniform error format', async () => {
     const res = await request(app)
