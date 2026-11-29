@@ -25,6 +25,14 @@ router.get(
   '/students',
   authorize('S01', 'read'),
   asyncHandler(async (req, res) => {
+    const classParam = typeof req.query.class === 'string' ? req.query.class.trim() : '';
+
+    // class שאינו מזהה תקין: 400 במקום CastError ו-500
+    if (classParam && !Types.ObjectId.isValid(classParam)) {
+      res.status(400).json({ code: 'VALIDATION_ERROR', message: 'Invalid class id' });
+      return;
+    }
+
     const { page, size, skip } = parsePagination(req.query);
 
     const filter: Record<string, unknown> = {
@@ -32,26 +40,23 @@ router.get(
       deletedAt: null,
     };
 
-const classParam = typeof req.query.class === 'string' ? req.query.class.trim() : '';
+    const allowedClassIds =
+      req.accessLevel === 'scoped'
+        ? (await getScopedClassIds(req.user!.id)).map(String)
+        : null;
 
-const allowedClassIds =
-  req.accessLevel === 'scoped'
-    ? (await getScopedClassIds(req.user!.id)).map(String)
-    : null;
+    if (classParam) {
+      // מורה ביקשה כיתה שאינה שלה: תוצאה ריקה
+      if (allowedClassIds && !allowedClassIds.includes(classParam)) {
+        res.json(toPage([], 0, page, size));
+        return;
+      }
+      filter.classId = new Types.ObjectId(classParam);
+    } else if (allowedClassIds) {
+      filter.classId = { $in: allowedClassIds.map((id) => new Types.ObjectId(id)) };
+    }
 
-if (classParam) {
-  // מורה ביקשה כיתה שאינה שלה: תוצאה ריקה
-  if (allowedClassIds && !allowedClassIds.includes(classParam)) {
-    res.json(toPage([], 0, page, size));
-    return;
-  }
-  filter.classId = Types.ObjectId.isValid(classParam)
-    ? new Types.ObjectId(classParam)
-    : classParam;
-} else if (allowedClassIds) {
-  filter.classId = { $in: allowedClassIds };
-}
-
+    // status: מחוץ לחוזה, חלק מ-v1-lite
     const statusParam = typeof req.query.status === 'string' ? req.query.status.trim() : '';
     if (statusParam === 'active' || statusParam === 'inactive') {
       filter.status = statusParam;
@@ -76,21 +81,15 @@ if (classParam) {
       Student.countDocuments(filter),
     ]);
 
-    const mapped = items.map((s) => {
-      const primaryGuardian = Array.isArray(s.guardians) && s.guardians.length > 0
-        ? s.guardians[0]
-        : null;
-
-      return {
-        id: String(s._id),
-        firstName: s.firstName,
-        lastName: s.lastName,
-        nationalId: s.nationalId,
-        classId: s.classId ? String(s.classId) : null,
-        primaryGuardianName: primaryGuardian?.name ?? null,
-        status: s.status,
-      };
-    });
+    // רק שדות שמופיעים בסכמת Student בחוזה
+    const mapped = items.map((s) => ({
+      id: String(s._id),
+      firstName: s.firstName,
+      lastName: s.lastName,
+      nationalId: s.nationalId,
+      classId: s.classId ? String(s.classId) : null,
+      status: s.status,
+    }));
 
     res.json(toPage(mapped, total, page, size));
   }),

@@ -18,4 +18,11 @@ describe('students (without a database)', () => {
       .set('Authorization', `Bearer ${token(['parent'])}`);
     expect(res.status).toBe(403);
   });
+
+  it('rejects an invalid class id', async () => {
+    const res = await request(app)
+      .get('/api/students?class=abc')
+      .set('Authorization', `Bearer ${token(['admin'])}`); // תפקיד עם גישה ל-S01
+    expect(res.status).toBe(400);
+  });
 });
