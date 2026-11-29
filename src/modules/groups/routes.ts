@@ -52,10 +52,7 @@ router.get(
       const allowedGroupIds = [
         ...new Set(memberships.map((membership) => String(membership.groupId))),
       ];
-      filter.$or = [
-        { _id: { $in: allowedGroupIds.map((id) => new Types.ObjectId(id)) } },
-        { teacherId: req.user!.id },
-      ];
+      filter._id = { $in: allowedGroupIds.map((id) => new Types.ObjectId(id)) };
     }
 
     const sortOrder: Record<string, 1 | -1> =
