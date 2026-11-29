@@ -1366,7 +1366,8 @@ paths:
         required: false
         schema:
           type: string
-          enum: [study, special]
+          enum: [study]
+          default: study
       - name: gradeLevel
         in: query
         required: false
@@ -4792,7 +4793,6 @@ components:
           type: string
           enum:
           - study
-          - special
         gradeLevel:
           type: string
           nullable: true
@@ -4826,7 +4826,7 @@ components:
           maxLength: 80
         type:
           type: string
-          enum: [study, special]
+          enum: [study]
           default: study
         gradeLevel:
           type: string

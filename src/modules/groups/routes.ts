@@ -5,9 +5,10 @@ import { validateBody } from '../../middleware/validate';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { toPage } from '../../utils/pagination';
-import { AcademicYear, Institution, Student, Subject, User } from '../../models';
+import { Student, Subject, User } from '../../models';
 import { getScopedClassIds } from '../../services/scope';
 import { Group, GroupMember } from './model';
+import { escapeRegex, getActiveYearId } from '../../utils/s04';
 import {
   createGroupSchema,
   groupListQuerySchema,
@@ -16,20 +17,6 @@ import {
 } from './schema';
 
 const router = Router();
-
-function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-async function getActiveYearId(institutionId: string): Promise<Types.ObjectId | undefined> {
-  const institution = await Institution.findById(institutionId).select('activeYearId').lean();
-  if (institution?.activeYearId) return institution.activeYearId as Types.ObjectId;
-
-  const year = await AcademicYear.findOne({ institutionId, status: 'active' })
-    .sort({ startDate: -1 })
-    .lean();
-  return year?._id;
-}
 
 // GET /api/groups?page=1&size=25&q=...&type=study&sort=name
 router.get(
@@ -44,7 +31,7 @@ router.get(
     const yearId = await getActiveYearId(institutionId);
     if (!yearId) throw new AppError(404, 'NOT_FOUND', 'לא נמצאה שנת לימודים פעילה');
     filter.yearId = yearId;
-    if (type) filter.type = type;
+    filter.type = type;
     if (q) filter.name = { $regex: escapeRegex(q), $options: 'i' };
     if (gradeLevel) filter.gradeLevel = gradeLevel;
 
@@ -65,7 +52,10 @@ router.get(
       const allowedGroupIds = [
         ...new Set(memberships.map((membership) => String(membership.groupId))),
       ];
-      filter._id = { $in: allowedGroupIds.map((id) => new Types.ObjectId(id)) };
+      filter.$or = [
+        { _id: { $in: allowedGroupIds.map((id) => new Types.ObjectId(id)) } },
+        { teacherId: req.user!.id },
+      ];
     }
 
     const sortOrder: Record<string, 1 | -1> =

@@ -2,31 +2,15 @@ import { Router } from 'express';
 import { Types } from 'mongoose';
 import { authorize } from '../../middleware/authorize';
 import { validateBody } from '../../middleware/validate';
-import { AcademicYear, Institution, SchoolClass, Student, User } from '../../models';
+import { SchoolClass, Student, User } from '../../models';
 import { getScopedClassIds } from '../../services/scope';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { toPage } from '../../utils/pagination';
+import { escapeRegex, getActiveYearId } from '../../utils/s04';
 import { classListQuerySchema, createClassSchema, type CreateClass } from './schema';
 
 const router = Router();
-
-async function getActiveYearId(institutionId: string): Promise<Types.ObjectId | undefined> {
-  const institution = await Institution.findById(institutionId).select('activeYearId').lean();
-  if (institution?.activeYearId) return institution.activeYearId as Types.ObjectId;
-
-  const activeYear = await AcademicYear.findOne({
-    institutionId,
-    status: 'active',
-  })
-    .sort({ startDate: -1 })
-    .lean();
-  return activeYear?._id;
-}
-
-function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 // GET /api/classes?page=1&size=25&q=...&grade=...&sort=name
 router.get(
@@ -69,7 +53,7 @@ router.get(
           $match: {
             institutionId: new Types.ObjectId(institutionId),
             classId: { $in: items.map((item) => item._id) },
-            deletedAt: { $exists: false },
+            deletedAt: null,
           },
         },
         { $group: { _id: '$classId', count: { $sum: 1 } } },

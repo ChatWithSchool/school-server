@@ -25,6 +25,15 @@ describe('groups (without a database)', () => {
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
+  it('rejects dedicated groups in v1-lite creation and filtering', async () => {
+    expect(createGroupSchema.safeParse({ name: 'חוג', type: 'special' }).success).toBe(false);
+
+    const res = await request(app)
+      .get('/api/groups?type=special')
+      .set('Authorization', `Bearer ${token(['management'])}`);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
   it('validates the body', () => {
     expect(createGroupSchema.safeParse({ name: '' }).success).toBe(false);
     expect(createGroupSchema.safeParse({ name: 'שם תקין' }).success).toBe(true);

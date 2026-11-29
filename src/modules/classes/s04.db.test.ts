@@ -1,10 +1,10 @@
 import mongoose from 'mongoose';
 import request from 'supertest';
-import { createApp } from '../app';
-import { connectDb, disconnectDb } from '../db/connect';
-import { signToken } from '../middleware/auth';
-import { Institution, SchoolClass } from '../models';
-import { seedCore } from '../seed/core';
+import { createApp } from '../../app';
+import { connectDb, disconnectDb } from '../../db/connect';
+import { signToken } from '../../middleware/auth';
+import { Institution, SchoolClass } from '../../models';
+import { seedCore } from '../../seed/core';
 
 const uri = process.env.MONGODB_URI_TEST;
 const describeDb = uri ? describe : describe.skip;
@@ -108,6 +108,7 @@ describeDb('S04 API contract (with a database)', () => {
       studentIds: [],
       memberCount: 0,
     });
+
   });
 
   it('returns 409 DUPLICATE when a homeroom teacher is already assigned', async () => {
