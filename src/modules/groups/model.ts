@@ -9,7 +9,6 @@ const groupSchema = new Schema(
     gradeLevel: { type: String, default: null },
     subjectId: { type: Schema.Types.ObjectId, ref: 'Subject', default: null },
     teacherId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
-    classIds: { type: [Schema.Types.ObjectId], ref: 'SchoolClass', default: [] },
   },
   { timestamps: true, collection: 'groups' },
 );

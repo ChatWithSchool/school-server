@@ -30,22 +30,6 @@ npm run dev                     # השרת על http://localhost:4000
 
 בדיקת תקינות: פותחות בדפדפן את `http://localhost:4000/api/health`. את שאר ה-endpoints בודקות ב-Postman ([docs/new-module.md](docs/new-module.md#איך-בודקים-endpoint-ידנית)).
 
-#### התחברות לבדיקת S04 ב-Postman
-
-מהטרמינל של שרת השרת, מריצים:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/s04.ps1
-```
-
-הסקריפט מתחבר באמצעות משתמש הדגמה של הנהלה, שומר את ה-JWT מקומית בקובץ
-`.env.s04.local`, ובודק את שתי בקשות הקריאה של S04:
-`GET /api/classes` ו-`GET /api/groups`.
-
-`.env.s04.local` נשאר על המחשב ולא נשמר ב-Git. בטוקן שעון-מה מגיע ה-JWT תמיד חדש,
-לכן אין לשמור אותו בקוד או בקובץ רגיל. ב-Postman בוחרות **Authorization > Bearer Token**
-ומעתיקות לתוך השדה את הערך אחרי `S04_BEARER_TOKEN=`.
-
 ### 3. לראות את הנתונים ב-VS Code
 
 1. מתקינות את התוסף **MongoDB for VS Code** (`Ctrl+Shift+X`, ומחפשות MongoDB).

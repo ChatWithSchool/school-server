@@ -17,6 +17,13 @@ describe('classes (without a database)', () => {
     expect(res.status).toBe(401);
   });
 
+  it('rejects parent access to S04', async () => {
+    const res = await request(app)
+      .get('/api/classes')
+      .set('Authorization', `Bearer ${token(['parent'])}`);
+    expect(res.status).toBe(403);
+  });
+
   it('rejects invalid pagination and sort query parameters', async () => {
     const res = await request(app)
       .get('/api/classes?page=0&sort=unknown')

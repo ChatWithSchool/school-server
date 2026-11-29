@@ -136,11 +136,7 @@ router.post(
         homeroomTeacherId: body.homeroomTeacherId,
       }).lean();
       if (existing) {
-        throw new AppError(
-          400,
-          'VALIDATION_ERROR',
-          `מחנך זה כבר משויך לכיתה ${existing.name}`,
-        );
+        throw new AppError(409, 'DUPLICATE', 'הרשומה כבר קיימת');
       }
     }
 

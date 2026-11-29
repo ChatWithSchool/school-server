@@ -4802,10 +4802,6 @@ components:
         teacherId:
           type: string
           nullable: true
-        classIds:
-          type: array
-          items:
-            type: string
         studentIds:
           type: array
           items:
@@ -4819,7 +4815,6 @@ components:
       - gradeLevel
       - subjectId
       - teacherId
-      - classIds
       - studentIds
       - memberCount
     CreateGroup:
@@ -4848,13 +4843,6 @@ components:
           minLength: 24
           maxLength: 24
           pattern: '^[a-fA-F0-9]{24}$'
-        classIds:
-          type: array
-          items:
-            type: string
-            minLength: 24
-            maxLength: 24
-            pattern: '^[a-fA-F0-9]{24}$'
       required:
       - name
     ImportJob:

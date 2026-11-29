@@ -5,7 +5,7 @@ import { validateBody } from '../../middleware/validate';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { toPage } from '../../utils/pagination';
-import { AcademicYear, Institution, SchoolClass, Student, Subject, User } from '../../models';
+import { AcademicYear, Institution, Student, Subject, User } from '../../models';
 import { getScopedClassIds } from '../../services/scope';
 import { Group, GroupMember } from './model';
 import {
@@ -65,10 +65,7 @@ router.get(
       const allowedGroupIds = [
         ...new Set(memberships.map((membership) => String(membership.groupId))),
       ];
-      filter.$or = [
-        { classIds: { $in: scopedIds } },
-        { _id: { $in: allowedGroupIds.map((id) => new Types.ObjectId(id)) } },
-      ];
+      filter._id = { $in: allowedGroupIds.map((id) => new Types.ObjectId(id)) };
     }
 
     const sortOrder: Record<string, 1 | -1> =
@@ -105,7 +102,6 @@ router.get(
             gradeLevel: item.gradeLevel ?? null,
             subjectId: item.subjectId ? String(item.subjectId) : null,
             teacherId: item.teacherId ? String(item.teacherId) : null,
-            classIds: (item.classIds ?? []).map(String),
             studentIds: memberIds,
             memberCount: memberIds.length,
           };
@@ -150,19 +146,6 @@ router.post(
       if (!teacher) throw new AppError(404, 'NOT_FOUND', 'המורה לא נמצא');
     }
 
-    const classes = body.classIds?.length
-      ? await SchoolClass.find({
-          _id: { $in: body.classIds },
-          institutionId,
-          yearId,
-        })
-          .select('_id')
-          .lean()
-      : [];
-    if (body.classIds?.length && classes.length !== new Set(body.classIds).size) {
-      throw new AppError(404, 'NOT_FOUND', 'אחת מהכיתות לא נמצאה');
-    }
-
     const created = await Group.create({
       institutionId,
       yearId,
@@ -171,7 +154,6 @@ router.post(
       gradeLevel: body.gradeLevel ?? null,
       subjectId: body.subjectId ? new Types.ObjectId(body.subjectId) : null,
       teacherId: body.teacherId ? new Types.ObjectId(body.teacherId) : null,
-      classIds: (body.classIds ?? []).map((id) => new Types.ObjectId(id)),
     });
     res.status(201).json({ id: String(created._id) });
   }),

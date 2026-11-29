@@ -13,7 +13,7 @@ describeDb('S04 API contract (with a database)', () => {
   jest.setTimeout(60_000);
   const app = createApp();
   let institutionId = '';
-  let classId = '';
+  let homeroomTeacherId = '';
   let managementToken = '';
 
   beforeAll(async () => {
@@ -23,9 +23,14 @@ describeDb('S04 API contract (with a database)', () => {
     const institution = await Institution.findOne({ name: 'בית ספר לדוגמה' }).lean();
     if (!institution) throw new Error('S04 integration test seed did not create its institution');
     institutionId = String(institution._id);
-    const schoolClass = await SchoolClass.findOne({ institutionId }).lean();
-    if (!schoolClass) throw new Error('S04 integration test seed did not create a class');
-    classId = String(schoolClass._id);
+    const schoolClass = await SchoolClass.findOne({
+      institutionId,
+      homeroomTeacherId: { $exists: true },
+    }).lean();
+    if (!schoolClass?.homeroomTeacherId) {
+      throw new Error('S04 integration test seed did not create a homeroom class');
+    }
+    homeroomTeacherId = String(schoolClass.homeroomTeacherId);
     managementToken = signToken({
       sub: String(new mongoose.Types.ObjectId()),
       institutionId,
@@ -64,7 +69,7 @@ describeDb('S04 API contract (with a database)', () => {
     const createdGroup = await request(app)
       .post('/api/groups')
       .set('Authorization', `Bearer ${managementToken}`)
-      .send({ name: 'S04 קבוצה לבדיקה', type: 'study', classIds: [classId] });
+      .send({ name: 'S04 קבוצה לבדיקה', type: 'study' });
     expect(createdGroup.status).toBe(201);
     expect(typeof createdGroup.body.id).toBe('string');
 
@@ -88,7 +93,6 @@ describeDb('S04 API contract (with a database)', () => {
     expect(groups.body.items).toHaveLength(1);
     expect(Object.keys(groups.body.items[0]).sort()).toEqual(
       [
-        'classIds',
         'gradeLevel',
         'id',
         'memberCount',
@@ -101,9 +105,25 @@ describeDb('S04 API contract (with a database)', () => {
     );
     expect(groups.body.items[0]).toMatchObject({
       id: createdGroup.body.id,
-      classIds: [classId],
       studentIds: [],
       memberCount: 0,
+    });
+  });
+
+  it('returns 409 DUPLICATE when a homeroom teacher is already assigned', async () => {
+    const response = await request(app)
+      .post('/api/classes')
+      .set('Authorization', `Bearer ${managementToken}`)
+      .send({
+        name: 'S04 כיתה כפולה',
+        grade: 'י',
+        homeroomTeacherId,
+      });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error).toEqual({
+      code: 'DUPLICATE',
+      message: 'הרשומה כבר קיימת',
     });
   });
 });

@@ -6,7 +6,6 @@ export const createGroupSchema = z.object({
   gradeLevel: z.string().trim().min(1).max(20).nullable().optional(),
   subjectId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
   teacherId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
-  classIds: z.array(z.string().regex(/^[a-f\d]{24}$/i)).optional(),
 });
 export const updateGroupSchema = createGroupSchema.partial();
 
