@@ -109,6 +109,43 @@ describeDb('S04 API contract (with a database)', () => {
       memberCount: 0,
     });
 
+    const homeroomToken = signToken({
+      sub: homeroomTeacherId,
+      institutionId,
+      roles: ['homeroom'],
+    });
+    const homeroomClasses = await request(app)
+      .get('/api/classes?size=100')
+      .set('Authorization', `Bearer ${homeroomToken}`);
+    expect(homeroomClasses.status).toBe(200);
+    const assignedClassIds = await SchoolClass.find({
+      institutionId,
+      homeroomTeacherId,
+    })
+      .select('_id')
+      .lean();
+    expect(homeroomClasses.body.items.map((item: { id: string }) => item.id).sort()).toEqual(
+      assignedClassIds.map((schoolClass) => String(schoolClass._id)).sort(),
+    );
+
+    const homeroomGroups = await request(app)
+      .get('/api/groups?size=100')
+      .set('Authorization', `Bearer ${homeroomToken}`);
+    expect(homeroomGroups.status).toBe(200);
+    expect(homeroomGroups.body.items.map((item: { id: string }) => item.id)).not.toContain(
+      createdGroup.body.id,
+    );
+
+    const classWrite = await request(app)
+      .post('/api/classes')
+      .set('Authorization', `Bearer ${homeroomToken}`)
+      .send({ name: 'S04 homeroom write check', grade: '1' });
+    const groupWrite = await request(app)
+      .post('/api/groups')
+      .set('Authorization', `Bearer ${homeroomToken}`)
+      .send({ name: 'S04 homeroom write check' });
+    expect(classWrite.status).toBe(403);
+    expect(groupWrite.status).toBe(403);
   });
 
   it('returns 409 DUPLICATE when a homeroom teacher is already assigned', async () => {

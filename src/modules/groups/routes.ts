@@ -35,7 +35,10 @@ router.get(
     if (q) filter.name = { $regex: escapeRegex(q), $options: 'i' };
     if (gradeLevel) filter.gradeLevel = gradeLevel;
 
-    if (req.accessLevel === 'scoped') {
+    if (
+      req.accessLevel === 'scoped' ||
+      (req.accessLevel === 'read' && req.user!.roles.includes('homeroom'))
+    ) {
       const scopedIds = await getScopedClassIds(req.user!.id);
       const scopedStudents = await Student.find({
         institutionId,
