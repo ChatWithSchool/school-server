@@ -30,12 +30,18 @@ router.get(
     const roomIds = ids(lessons.flatMap((lesson) => (lesson.roomId ? [lesson.roomId] : [])));
 
     const [classes, subjects, teachers, rooms] = await Promise.all([
-      SchoolClass.find({ institutionId, _id: { $in: classIds } }).select('_id name').lean(),
-      Subject.find({ institutionId, _id: { $in: subjectIds } }).select('_id name').lean(),
+      SchoolClass.find({ institutionId, _id: { $in: classIds } })
+        .select('_id name')
+        .lean(),
+      Subject.find({ institutionId, _id: { $in: subjectIds } })
+        .select('_id name')
+        .lean(),
       User.find({ institutionId, _id: { $in: teacherIds } })
         .select('_id firstName lastName')
         .lean(),
-      Room.find({ institutionId, _id: { $in: roomIds } }).select('_id name').lean(),
+      Room.find({ institutionId, _id: { $in: roomIds } })
+        .select('_id name')
+        .lean(),
     ]);
 
     const className = new Map(classes.map((item) => [String(item._id), item.name]));

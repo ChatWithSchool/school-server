@@ -5,10 +5,7 @@ function escapeCell(value: string | number | undefined | null): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-export function toCsv(
-  headers: string[],
-  rows: (string | number | null | undefined)[][],
-): string {
+export function toCsv(headers: string[], rows: (string | number | null | undefined)[][]): string {
   const lines = [headers, ...rows].map((row) => row.map(escapeCell).join(','));
   return BOM + lines.join('\r\n') + '\r\n';
 }
