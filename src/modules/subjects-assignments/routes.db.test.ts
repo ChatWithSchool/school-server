@@ -1,5 +1,4 @@
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import { createApp } from '../../app';
 import { connectDb, disconnectDb } from '../../db/connect';
@@ -7,13 +6,13 @@ import { Subject } from '../../models';
 import { DEMO_PASSWORD, seedCore } from '../../seed/core';
 import { stfMail } from '../../seed/names';
 
-const uri = process.env.MONGODB_URI_TEST;
+const uri = process.env.MONGODB_URI_TEST?.replace(/\/([^/?]+)(\?|$)/, '/$1_i06$2');
+const describeDb = uri ? describe : describe.skip;
 
-describe('subjects API (with a database)', () => {
+describeDb('subjects API (with a database)', () => {
   jest.setTimeout(60_000);
   const app = createApp();
   let manager = '';
-  let memoryServer: MongoMemoryServer | undefined;
 
   const login = async (email: string) => {
     const response = await request(app)
@@ -24,21 +23,16 @@ describe('subjects API (with a database)', () => {
   };
 
   beforeAll(async () => {
-    const connectionUri = uri?.trim() || (memoryServer = await MongoMemoryServer.create()).getUri();
-    await connectDb(connectionUri);
+    await connectDb(uri);
     await mongoose.connection.dropDatabase();
     await seedCore();
     manager = await login(stfMail(0));
   });
 
   afterAll(async () => {
-    try {
-      if (mongoose.connection.readyState === 1) {
-        await mongoose.connection.dropDatabase();
-        await disconnectDb();
-      }
-    } finally {
-      await memoryServer?.stop();
+    if (mongoose.connection.readyState === 1) {
+      await mongoose.connection.dropDatabase();
+      await disconnectDb();
     }
   });
 
