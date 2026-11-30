@@ -70,4 +70,35 @@ describe('GET /api/students/:id for A08', () => {
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('FORBIDDEN');
   });
+
+  it('returns the student with guardians for management', async () => {
+    jest.spyOn(Student, 'findOne').mockReturnValue({
+      lean: jest.fn().mockResolvedValue({
+        _id: '64b000000000000000000003',
+        firstName: 'Dana',
+        lastName: 'Cohen',
+        nationalId: '123456782',
+        classId: '64b000000000000000000004',
+        status: 'active',
+        guardians: [
+          {
+            name: 'Ronit Cohen',
+            relation: 'mother',
+            email: 'ronit@example.com',
+            userId: '64b000000000000000000005',
+          },
+        ],
+      }),
+    } as never);
+
+    const res = await request(app)
+      .get(url)
+      .set('Authorization', `Bearer ${tokenFor(['management'])}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe('64b000000000000000000003');
+    expect(res.body.guardians).toHaveLength(1);
+    expect(res.body.guardians[0].email).toBe('ronit@example.com');
+    expect(res.body.guardians[0].userId).toBe('64b000000000000000000005');
+  });
 });
