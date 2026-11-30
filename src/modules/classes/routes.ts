@@ -62,7 +62,9 @@ router.get(
         { $group: { _id: '$classId', count: { $sum: 1 } } },
       ]),
       User.find({
-        _id: { $in: items.flatMap((item) => (item.homeroomTeacherId ? [item.homeroomTeacherId] : [])) },
+        _id: {
+          $in: items.flatMap((item) => (item.homeroomTeacherId ? [item.homeroomTeacherId] : [])),
+        },
         institutionId,
       })
         .select('firstName lastName')
@@ -79,11 +81,9 @@ router.get(
           id: String(item._id),
           name: item.name,
           grade: item.grade,
-          ...(item.homeroomTeacherId
-            ? { homeroomTeacherId: String(item.homeroomTeacherId) }
-            : {}),
+          ...(item.homeroomTeacherId ? { homeroomTeacherId: String(item.homeroomTeacherId) } : {}),
           homeroomTeacherName: item.homeroomTeacherId
-            ? teacherNameById.get(String(item.homeroomTeacherId)) ?? null
+            ? (teacherNameById.get(String(item.homeroomTeacherId)) ?? null)
             : null,
           studentCount: countByClass.get(String(item._id)) ?? 0,
         })),

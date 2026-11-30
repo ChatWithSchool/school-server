@@ -6,7 +6,7 @@ import { signToken } from '../../middleware/auth';
 import { Institution, SchoolClass } from '../../models';
 import { seedCore } from '../../seed/core';
 
-const uri = process.env.MONGODB_URI_TEST;
+const uri = process.env.MONGODB_URI_TEST?.replace(/\/([^/?]+)(\?|$)/, '/$1_s04$2');
 const describeDb = uri ? describe : describe.skip;
 
 describeDb('S04 API contract (with a database)', () => {
