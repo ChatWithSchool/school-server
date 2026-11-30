@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { Types } from 'mongoose';
 import { authorize } from '../../middleware/authorize';
 import { asyncHandler } from '../../utils/asyncHandler';
+import { AppError } from '../../utils/AppError';
 import { parsePagination, toPage } from '../../utils/pagination';
 import { Student } from '../../models';
 import { getScopedClassIds } from '../../services/scope';
@@ -29,8 +30,7 @@ router.get(
 
     // class שאינו מזהה תקין: 400 במקום CastError ו-500
     if (classParam && !Types.ObjectId.isValid(classParam)) {
-      res.status(400).json({ code: 'VALIDATION_ERROR', message: 'Invalid class id' });
-      return;
+      throw new AppError(400, 'VALIDATION_ERROR', 'מזהה כיתה לא תקין');
     }
 
     const { page, size, skip } = parsePagination(req.query);
@@ -41,9 +41,7 @@ router.get(
     };
 
     const allowedClassIds =
-      req.accessLevel === 'scoped'
-        ? (await getScopedClassIds(req.user!.id)).map(String)
-        : null;
+      req.accessLevel === 'scoped' ? (await getScopedClassIds(req.user!.id)).map(String) : null;
 
     if (classParam) {
       // מורה ביקשה כיתה שאינה שלה: תוצאה ריקה
@@ -65,19 +63,11 @@ router.get(
     const qParam = typeof req.query.q === 'string' ? normalizeSearchText(req.query.q) : '';
     if (qParam) {
       const pattern = new RegExp(escapeRegex(qParam), 'i');
-      filter.$or = [
-        { firstName: pattern },
-        { lastName: pattern },
-        { nationalId: pattern },
-      ];
+      filter.$or = [{ firstName: pattern }, { lastName: pattern }, { nationalId: pattern }];
     }
 
     const [items, total] = await Promise.all([
-      Student.find(filter)
-        .sort({ lastName: 1, firstName: 1 })
-        .skip(skip)
-        .limit(size)
-        .lean(),
+      Student.find(filter).sort({ lastName: 1, firstName: 1 }).skip(skip).limit(size).lean(),
       Student.countDocuments(filter),
     ]);
 
