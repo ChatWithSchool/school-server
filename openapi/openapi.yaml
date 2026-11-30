@@ -826,6 +826,39 @@ paths:
       - S04
       x-devs:
       - A-03
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: grade
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [name, -name, grade, -grade]
+          default: name
       security:
       - bearerAuth: []
       responses:
@@ -856,11 +889,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/CreateClass'
       responses:
         '201':
           description: נוצר
@@ -871,6 +904,8 @@ paths:
                 properties:
                   id:
                     type: string
+                required:
+                - id
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -879,6 +914,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /classes/{id}/attendance/monthly:
     get:
       tags:
@@ -1303,6 +1340,46 @@ paths:
       - S04
       x-devs:
       - A-03
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [study]
+          default: study
+      - name: gradeLevel
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [name, -name, type]
+          default: name
       security:
       - bearerAuth: []
       responses:
@@ -1333,11 +1410,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/CreateGroup'
       responses:
         '201':
           description: נוצר
@@ -1348,6 +1425,8 @@ paths:
                 properties:
                   id:
                     type: string
+                required:
+                - id
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -1356,6 +1435,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /groups/{id}/members:
     put:
       tags:
@@ -1518,11 +1599,38 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
               type: object
+              required:
+              - gradeLevels
+              properties:
+                gradeLevels:
+                  type: array
+                  minItems: 1
+                  description: השכבות שנבחרו, לפי סוג המוסד
+                  items:
+                    type: object
+                    required:
+                    - name
+                    - order
+                    - classCount
+                    properties:
+                      name:
+                        type: string
+                      order:
+                        type: integer
+                      classCount:
+                        type: integer
+                        minimum: 1
+                        description: מספר הכיתות בשכבה הזו
+                      classNames:
+                        type: array
+                        description: שמות כיתות ערוכים. אם חסר, השרת יוצר אוטומטית (ז1, ז2...)
+                        items:
+                          type: string
       responses:
         '201':
           description: נוצר
@@ -2567,7 +2675,6 @@ paths:
       summary: T04 · ייבוא וייצוא מערכת שעות
       description: 'משמש את המסכים: T04 ייבוא וייצוא מערכת שעות'
       operationId: getscheduleTemplate
-      x-deferred: true
       x-screens:
       - T04
       x-devs:
@@ -2576,15 +2683,20 @@ paths:
       - bearerAuth: []
       responses:
         '200':
-          description: נדחה מגרסה 1 (v1-lite). לא בונים את ה-endpoint הזה
-        '400':
-          $ref: '#/components/responses/ValidationError'
+          description: קובץ CSV של מערכת השעות הנוכחית של המוסד
+          content:
+            text/csv:
+              schema:
+                type: string
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+                example: attachment; filename="schedule.csv"
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /search:
     get:
       tags:
@@ -3415,12 +3527,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-    /students/{id}/notes:
+  /students/{id}/notes:
     get:
       tags:
       - תלמידים וקבוצות
       summary: S06 · הערות התנהגות
-      description: 'משמש את המסכים: S06 הערות התנהגות. רשימת ההערות של תלמיד, עם עימוד, מיון וסינון. משתמש עם גישה מוגבלת (scoped) רואה רק תלמידים מהכיתות שלו.'
+      description: 'משמש את המסכים: S06 הערות התנהגות'
       operationId: getstudentsIdNotes
       x-screens:
       - S06
@@ -3432,71 +3544,15 @@ paths:
         required: true
         schema:
           type: string
-      - name: page
-        in: query
-        required: false
-        schema:
-          type: integer
-          minimum: 1
-          default: 1
-      - name: size
-        in: query
-        required: false
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 25
-      - name: kind
-        in: query
-        required: false
-        description: סינון לפי סוג הערה
-        schema:
-          type: string
-          enum:
-          - positive
-          - discipline
-          - other
-      - name: from
-        in: query
-        required: false
-        description: מתאריך (כולל), yyyy-MM-dd
-        schema:
-          type: string
-          format: date
-      - name: to
-        in: query
-        required: false
-        description: עד תאריך (כולל), yyyy-MM-dd
-        schema:
-          type: string
-          format: date
-      - name: visibleToParent
-        in: query
-        required: false
-        schema:
-          type: boolean
-      - name: sort
-        in: query
-        required: false
-        description: מיון. קידומת מינוס פירושה יורד. ברירת המחדל היא מהחדשה לישנה
-        schema:
-          type: string
-          enum:
-          - date
-          - -date
-          - kind
-          - -kind
-          default: -date
       security:
       - bearerAuth: []
       responses:
         '200':
-          description: רשימה עם עימוד
+          description: הצלחה
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StudentNotePage'
+                $ref: '#/components/schemas/StudentNoteList'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -3509,7 +3565,7 @@ paths:
       tags:
       - תלמידים וקבוצות
       summary: S06 · הערות התנהגות
-      description: 'משמש את המסכים: S06 הערות התנהגות. הוספת הערה. הכותב והתאריך נקבעים בשרת (התאריך אפשר לשלוח, ברירת המחדל היא היום).'
+      description: 'משמש את המסכים: S06 הערות התנהגות'
       operationId: poststudentsIdNotes
       x-screens:
       - S06
@@ -3524,11 +3580,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/StudentNoteInput'
+              type: object
       responses:
         '201':
           description: נוצר
@@ -3539,8 +3595,6 @@ paths:
                 properties:
                   id:
                     type: string
-                required:
-                - id
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -4107,10 +4161,34 @@ components:
         name: *id001
         grade: *id001
         homeroomTeacherId: *id001
+        homeroomTeacherName:
+          type: string
+          nullable: true
         studentCount:
           type: integer
       required:
       - id
+      - name
+      - grade
+      - homeroomTeacherName
+      - studentCount
+    CreateClass:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        grade:
+          type: string
+          minLength: 1
+          maxLength: 20
+        homeroomTeacherId:
+          type: string
+          minLength: 24
+          maxLength: 24
+          pattern: '^[a-fA-F0-9]{24}$'
+      required:
       - name
       - grade
     Subject:
@@ -4184,91 +4262,6 @@ components:
       required:
       - title
       - body
-        StudentNote:
-      type: object
-      properties:
-        id:
-          type: string
-        studentId:
-          type: string
-        date:
-          type: string
-          format: date
-          description: יום האירוע, yyyy-MM-dd
-        kind:
-          type: string
-          enum:
-          - positive
-          - discipline
-          - other
-        severity:
-          type: string
-          description: חומרה בטקסט חופשי, מחרוזת ריקה כשאין
-        description:
-          type: string
-        visibleToParent:
-          type: boolean
-        authorId:
-          type: string
-        authorName:
-          type: string
-        createdAt:
-          type: string
-          format: date-time
-      required:
-      - id
-      - studentId
-      - date
-      - kind
-      - severity
-      - description
-      - visibleToParent
-      - authorId
-      - authorName
-    StudentNoteInput:
-      type: object
-      properties:
-        kind:
-          type: string
-          enum:
-          - positive
-          - discipline
-          - other
-        severity:
-          type: string
-          maxLength: 40
-        description:
-          type: string
-          minLength: 1
-          maxLength: 2000
-        visibleToParent:
-          type: boolean
-          default: false
-        date:
-          type: string
-          format: date
-          description: אופציונלי, לא בעתיד. ברירת המחדל היא היום
-      required:
-      - kind
-      - description
-    StudentNotePage:
-      type: object
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/StudentNote'
-        total:
-          type: integer
-        page:
-          type: integer
-        size:
-          type: integer
-      required:
-      - items
-      - total
-      - page
-      - size
     StudentPage:
       type: object
       properties:
@@ -4831,7 +4824,6 @@ components:
           type: string
           enum:
           - study
-          - special
         gradeLevel:
           type: string
           nullable: true
@@ -4856,6 +4848,34 @@ components:
       - teacherId
       - studentIds
       - memberCount
+    CreateGroup:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        type:
+          type: string
+          enum: [study]
+          default: study
+        gradeLevel:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 20
+        subjectId:
+          type: string
+          minLength: 24
+          maxLength: 24
+          pattern: '^[a-fA-F0-9]{24}$'
+        teacherId:
+          type: string
+          minLength: 24
+          maxLength: 24
+          pattern: '^[a-fA-F0-9]{24}$'
+      required:
+      - name
     ImportJob:
       type: object
       properties:
@@ -4947,6 +4967,9 @@ components:
           type: string
         authorId:
           type: string
+        authorName:
+          type: string
+          description: שם הכותב, נכתב ע"י בטבלה
         type:
           type: string
           enum:
@@ -6481,6 +6504,12 @@ components:
       required:
       - items
   responses:
+    Conflict:
+      description: רשומה עם אותם נתונים כבר קיימת (DUPLICATE)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     ValidationError:
       description: הנתונים שנשלחו אינם תקינים (VALIDATION_ERROR)
       content:
