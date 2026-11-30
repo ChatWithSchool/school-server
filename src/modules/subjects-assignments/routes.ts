@@ -25,9 +25,7 @@ function isDuplicateKeyError(error: unknown): boolean {
 }
 
 function validationError(field: string, message: string): AppError {
-  return new AppError(400, 'VALIDATION_ERROR', 'הנתונים שנשלחו אינם תקינים', [
-    { field, message },
-  ]);
+  return new AppError(400, 'VALIDATION_ERROR', 'הנתונים שנשלחו אינם תקינים', [{ field, message }]);
 }
 
 router.get(
