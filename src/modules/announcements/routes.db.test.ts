@@ -55,6 +55,26 @@ describeDb('announcements API (with a database)', () => {
     expect(again.body.items[0].read).toBe(true);
   });
 
+  it('lets management edit and delete an announcement, and returns 404 afterwards', async () => {
+    const auth = { Authorization: `Bearer ${manager}` };
+    const created = await request(app)
+      .post('/api/announcements')
+      .set(auth)
+      .send({ title: 'לפני', body: 'תוכן' });
+    const url = `/api/announcements/${created.body.id}`;
+
+    const put = await request(app)
+      .put(url)
+      .set(auth)
+      .send({ title: 'אחרי', body: 'תוכן חדש', pinned: true });
+    expect(put.status).toBe(204);
+    const list = await request(app).get('/api/announcements').set(auth);
+    expect(list.body.items[0]).toMatchObject({ title: 'אחרי', pinned: true });
+
+    expect((await request(app).delete(url).set(auth)).status).toBe(204);
+    expect((await request(app).delete(url).set(auth)).status).toBe(404);
+  });
+
   it('rejects a wrong password with the same message as an unknown user', async () => {
     const wrong = await request(app)
       .post('/api/auth/login')
