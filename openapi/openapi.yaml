@@ -5324,6 +5324,9 @@ components:
           type: string
         authorId:
           type: string
+        authorName:
+          type: string
+          description: שם הכותב, נכתב ע"י בטבלה
         type:
           type: string
           enum:
