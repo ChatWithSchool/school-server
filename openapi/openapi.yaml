@@ -118,6 +118,69 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /announcements/{id}:
+    put:
+      tags:
+      - דוגמת הדרכה
+      summary: I10 · הודעות הנהלה לצוות
+      description: 'משמש את המסכים: I10 הודעות הנהלה לצוות'
+      operationId: putannouncementsId
+      x-screens:
+      - I10
+      x-devs: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementInput'
+      responses:
+        '204':
+          description: בוצע. PUT מחליף את כל השדות, ולכן הגוף זהה לגוף של POST
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - דוגמת הדרכה
+      summary: I10 · הודעות הנהלה לצוות
+      description: 'משמש את המסכים: I10 הודעות הנהלה לצוות'
+      operationId: deleteannouncementsId
+      x-screens:
+      - I10
+      x-devs: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: בוצע
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /announcements/{id}/read:
     post:
       tags:
