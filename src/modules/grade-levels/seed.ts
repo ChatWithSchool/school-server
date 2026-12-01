@@ -3,8 +3,8 @@ import { INSTITUTION_NAME } from '../../seed/core';
 import { GradeLevel } from './model';
 
 /**
- * Demo data for I01: a full elementary-to-high-school ladder with different class counts, so the
- * wizard preview shows a realistic tree. Idempotent: running it twice changes nothing.
+ * Demo data for I01: the grade levels created by the institution structure wizard.
+ * classCount must match the existing core classes for each level.
  */
 export async function seed(): Promise<void> {
   const inst = await Institution.findOne({ name: INSTITUTION_NAME });
@@ -14,13 +14,16 @@ export async function seed(): Promise<void> {
   if (!year) return;
 
   const items = [
-    { name: 'ז׳', order: 7, classCount: 3 },
-    { name: 'ח׳', order: 8, classCount: 3 },
-    { name: 'ט׳', order: 9, classCount: 2 },
-    { name: 'י׳', order: 10, classCount: 2 },
-    { name: 'י״א', order: 11, classCount: 2 },
-    { name: 'י״ב', order: 12, classCount: 1 },
+    { name: 'ז', order: 7, classCount: 2 },
+    { name: 'ח', order: 8, classCount: 3 },
+    { name: 'ט', order: 9, classCount: 1 },
   ];
+
+  await GradeLevel.deleteMany({
+    institutionId: inst._id,
+    yearId: year._id,
+    name: { $nin: items.map((level) => level.name) },
+  });
 
   for (const level of items) {
     await GradeLevel.updateOne(
