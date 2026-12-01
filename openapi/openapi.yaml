@@ -136,12 +136,6 @@ paths:
           type: string
       security:
       - bearerAuth: []
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
       responses:
         '204':
           description: בוצע
@@ -194,11 +188,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/AssessmentInput'
       responses:
         '201':
           description: נוצר
@@ -217,6 +211,48 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /assessments/{id}:
+    put:
+      tags:
+      - ציונים והערכות
+      summary: G04 · ניהול מבחנים ומטלות
+      description: 'משמש את המסכים: G04 ניהול מבחנים ומטלות'
+      operationId: putassessmentsId
+      x-screens:
+      - G04
+      x-devs:
+      - A-08
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssessmentInput'
+      responses:
+        '204':
+          description: בוצע
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: אי אפשר לשנות מחצית או משקל אחרי שהוזנו ציונים (CONFLICT)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /assessments/{id}/grades:
     get:
       tags:
@@ -271,11 +307,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/GradesBulkRequest'
       responses:
         '204':
           description: בוצע
@@ -407,11 +443,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/AttendanceBulkRequest'
       responses:
         '204':
           description: בוצע
@@ -485,11 +521,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/AttendanceExceptionInput'
       responses:
         '201':
           description: נוצר
@@ -528,11 +564,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/AttendanceExceptionUpdate'
       responses:
         '204':
           description: בוצע
@@ -544,6 +580,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /attendance/institution:
     get:
       tags:
@@ -624,11 +662,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/AttendanceRuleInput'
       responses:
         '204':
           description: בוצע
@@ -684,11 +722,11 @@ paths:
       - C-02
       security: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/ForgotPasswordRequest'
       responses:
         '204':
           description: בוצע
@@ -742,12 +780,6 @@ paths:
       x-devs: []
       security:
       - bearerAuth: []
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
       responses:
         '204':
           description: בוצע
@@ -799,11 +831,11 @@ paths:
       - C-02
       security: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/ResetPasswordRequest'
       responses:
         '204':
           description: בוצע
@@ -1076,11 +1108,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/AssignTeacherRequest'
       responses:
         '204':
           description: בוצע
@@ -1172,11 +1204,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/EventInput'
       responses:
         '201':
           description: נוצר
@@ -1187,6 +1219,71 @@ paths:
                 properties:
                   id:
                     type: string
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /events/{id}:
+    put:
+      tags:
+      - הגדרות
+      summary: I07 · יומן אירועים בית ספרי
+      description: 'משמש את המסכים: I07 יומן אירועים בית ספרי'
+      operationId: puteventsId
+      x-screens:
+      - I07
+      x-devs:
+      - B-04
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventInput'
+      responses:
+        '204':
+          description: בוצע
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - הגדרות
+      summary: I07 · יומן אירועים בית ספרי
+      description: 'משמש את המסכים: I07 יומן אירועים בית ספרי'
+      operationId: deleteeventsId
+      x-screens:
+      - I07
+      x-devs:
+      - B-04
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: בוצע
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -1215,11 +1312,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/GradeFeedbackInput'
       responses:
         '201':
           description: נוצר
@@ -1313,11 +1410,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/GradingWeightInput'
       responses:
         '204':
           description: בוצע
@@ -1329,6 +1426,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /groups:
     get:
       tags:
@@ -1457,11 +1556,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/GroupMembersInput'
       responses:
         '204':
           description: בוצע
@@ -1480,6 +1579,7 @@ paths:
       summary: 'I01 · אשף הקמת מוסד: מבנה בית הספר'
       description: 'משמש את המסכים: I01 אשף הקמת מוסד: מבנה בית הספר'
       operationId: postinstitutions
+      x-deferred: true
       x-screens:
       - I01
       x-devs:
@@ -1487,11 +1587,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/InstitutionInput'
       responses:
         '201':
           description: נוצר
@@ -1563,11 +1663,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/InstitutionDetailsInput'
       responses:
         '204':
           description: בוצע
@@ -1696,21 +1796,18 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/InviteInput'
       responses:
         '201':
           description: נוצר
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  id:
-                    type: string
+                $ref: '#/components/schemas/InviteSendResult'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -1719,6 +1816,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /invites/{id}:
     delete:
       tags:
@@ -1749,6 +1848,46 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /invites/{id}/resend:
+    post:
+      tags:
+      - הגדרות
+      summary: A07 · הזמנת משתמשים והזמנות ממתינות
+      description: 'משמש את המסכים: A07 הזמנת משתמשים והזמנות ממתינות'
+      operationId: postinvitesIdResend
+      x-screens:
+      - A07
+      x-devs:
+      - B-01
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: נשלחה שוב. התוקף מתחדש ונוצר קישור חדש
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteSendResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: ההזמנה כבר לא ממתינה (CONFLICT)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /invites/{token}:
     get:
       tags:
@@ -1801,11 +1940,11 @@ paths:
           type: string
       security: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/AcceptInviteRequest'
       responses:
         '200':
           description: הצלחה
@@ -1821,6 +1960,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: קישור ההזמנה פג תוקף, בוטל או שכבר נעשה בו שימוש (INVITE_NOT_VALID)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /lessons:
     get:
       tags:
@@ -1878,11 +2023,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/LessonInput'
       responses:
         '201':
           description: נוצר
@@ -1901,6 +2046,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /lessons/validate:
     post:
       tags:
@@ -1915,11 +2062,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/ValidateLessonRequest'
       responses:
         '200':
           description: הצלחה
@@ -1984,11 +2131,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/LessonInput'
       responses:
         '204':
           description: בוצע
@@ -2000,6 +2147,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /lessons/{id}/substitute:
     post:
       tags:
@@ -2020,11 +2169,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/AssignSubstituteRequest'
       responses:
         '200':
           description: הצלחה
@@ -2040,6 +2189,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /me/2fa/enable:
     post:
       tags:
@@ -2322,11 +2473,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/TranscriptsBulkRequest'
       responses:
         '200':
           description: הצלחה
@@ -2342,6 +2493,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /roles:
     get:
       tags:
@@ -2376,6 +2529,7 @@ paths:
       summary: A09 · תפקידים מותאמים ופרטיות
       description: 'משמש את המסכים: A09 תפקידים מותאמים ופרטיות'
       operationId: postroles
+      x-deferred: true
       x-screens:
       - A09
       x-devs:
@@ -2413,6 +2567,7 @@ paths:
       summary: A09 · תפקידים מותאמים ופרטיות
       description: 'משמש את המסכים: A09 תפקידים מותאמים ופרטיות'
       operationId: putrolesIdPermissions
+      x-deferred: true
       x-screens:
       - A09
       x-devs:
@@ -2483,11 +2638,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/RoomInput'
       responses:
         '201':
           description: נוצר
@@ -2506,6 +2661,86 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /rooms/{id}:
+    put:
+      tags:
+      - הגדרות
+      summary: I08 · חדרים ומשאבים
+      description: 'משמש את המסכים: I08 חדרים ומשאבים'
+      operationId: putroomsId
+      x-screens:
+      - I08
+      x-devs:
+      - B-05
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomInput'
+      responses:
+        '204':
+          description: בוצע
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: כבר יש חדר בשם הזה במוסד (DUPLICATE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /rooms/{id}/deactivate:
+    post:
+      tags:
+      - הגדרות
+      summary: I08 · חדרים ומשאבים
+      description: 'משמש את המסכים: I08 חדרים ומשאבים'
+      operationId: postroomsIdDeactivate
+      x-screens:
+      - I08
+      x-devs:
+      - B-05
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: 'בוצע. החדר לא נמחק, הוא מסומן active: false'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: החדר כבר מושבת (CONFLICT)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /schedule:
     get:
       tags:
@@ -2812,7 +3047,7 @@ paths:
       tags:
       - צוות
       summary: I04 · צוות בית הספר
-      description: 'משמש את המסכים: I04 צוות בית הספר'
+      description: 'משמש את המסכים: I04 צוות בית הספר. המשתמש נוצר בסטטוס invited בלי סיסמה, ונשלחת לו הזמנה (Invite) שבה הוא מגדיר סיסמה ב-A02. אותו כלל בייבוא I02'
       operationId: poststaff
       x-screens:
       - I04
@@ -2821,11 +3056,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/StaffInput'
       responses:
         '201':
           description: נוצר
@@ -2844,6 +3079,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /staff/available:
     get:
       tags:
@@ -2897,11 +3134,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/ImportFileInput'
       responses:
         '200':
           description: הצלחה
@@ -2931,11 +3168,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/ImportFileInput'
       responses:
         '200':
           description: הצלחה
@@ -3006,11 +3243,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/StaffUpdate'
       responses:
         '204':
           description: בוצע
@@ -3022,6 +3259,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /stats/compare:
     get:
       tags:
@@ -3175,11 +3414,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/StudentBulkRequest'
       responses:
         '200':
           description: הצלחה
@@ -3243,11 +3482,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/StudentImportCommitRequest'
       responses:
         '200':
           description: הצלחה
@@ -3263,6 +3502,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /students/import/validate:
     post:
       tags:
@@ -3277,11 +3518,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/ImportFileInput'
       responses:
         '200':
           description: הצלחה
@@ -3469,11 +3710,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/GuardianInput'
       responses:
         '201':
           description: נוצר
@@ -3492,6 +3733,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /students/{id}/guardians/{gid}:
     delete:
       tags:
@@ -3580,11 +3823,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/StudentNoteInput'
       responses:
         '201':
           description: נוצר
@@ -3690,21 +3933,58 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/StudentTagInput'
       responses:
-        '201':
-          description: נוצר
+        '200':
+          description: התגיות המעודכנות של התלמיד
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  id:
-                    type: string
+                $ref: '#/components/schemas/StudentTagList'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /students/{id}/tags/{tag}:
+    delete:
+      tags:
+      - תלמידים וקבוצות
+      summary: S03 · כרטיס תלמיד
+      description: 'משמש את המסכים: S03 כרטיס תלמיד'
+      operationId: deletestudentsIdTagsTag
+      x-screens:
+      - S03
+      x-devs:
+      - A-02
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: tag
+        in: path
+        required: true
+        schema:
+          type: string
+        description: טקסט התגית (מקודד ב-URL)
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: התגיות המעודכנות של התלמיד
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentTagList'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -3733,11 +4013,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/StudentTransferRequest'
       responses:
         '204':
           description: בוצע
@@ -3790,11 +4070,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/SubjectInput'
       responses:
         '201':
           description: נוצר
@@ -3813,6 +4093,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /terms:
     get:
       tags:
@@ -3860,11 +4142,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/TermInput'
       responses:
         '201':
           description: נוצר
@@ -3883,6 +4165,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: המחזור חופף למחזור הערכה קיים
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /users:
     get:
       tags:
@@ -3947,11 +4235,11 @@ paths:
       security:
       - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/UserUpdate'
       responses:
         '204':
           description: בוצע
@@ -3963,6 +4251,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: אי אפשר להוריד תפקיד לעצמך או להשאיר את המוסד בלי מנהל פעיל
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /users/{id}/deactivate:
     post:
       tags:
@@ -3982,12 +4276,6 @@ paths:
           type: string
       security:
       - bearerAuth: []
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
       responses:
         '204':
           description: בוצע
@@ -3999,6 +4287,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: אי אפשר להשבית את עצמך או את המנהל הפעיל האחרון
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   securitySchemes:
     bearerAuth:
@@ -6500,6 +6794,855 @@ components:
             $ref: '#/components/schemas/RoleSummary'
       required:
       - items
+    AcceptInviteRequest:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        phone:
+          type: string
+          maxLength: 20
+          pattern: ^[0-9+\- ]{7,20}$
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: ^(?=.*[A-Za-z])(?=.*\d).+$
+          description: לפחות 8 תווים, עם אות באנגלית וספרה (מדיניות v1)
+      required:
+      - firstName
+      - lastName
+      - password
+    AssessmentInput:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 2
+          maxLength: 80
+        type:
+          type: string
+          enum:
+          - exam
+          - quiz
+          - assignment
+        classId:
+          type: string
+          description: מזהה SchoolClass
+        groupId:
+          type: string
+          nullable: true
+          description: מזהה Group. רק כשהמבחן לקבוצה בתוך הכיתה
+        subjectId:
+          type: string
+          description: מזהה Subject
+        date:
+          type: string
+          format: date
+          nullable: true
+        weight:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: אחוז מהציון הסופי
+      required:
+      - title
+      - type
+      - classId
+      - subjectId
+    AssignSubstituteRequest:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+          description: היום היחיד שבו ממלא המקום מלמד. היום בשבוע חייב להתאים ל-dayOfWeek של השיעור
+        substituteTeacherId:
+          type: string
+          description: מזהה User של ממלא המקום. לא המורה הקבוע ולא מורה עם שיעור באותה שעה
+      required:
+      - date
+      - substituteTeacherId
+    AssignTeacherRequest:
+      type: object
+      properties:
+        subjectId:
+          type: string
+          description: מזהה Subject
+        teacherId:
+          type: string
+          nullable: true
+          description: מזהה User של המורה. null = הסרת השיוך של המקצוע בכיתה
+      required:
+      - subjectId
+      - teacherId
+    AttendanceBulkRequest:
+      type: object
+      properties:
+        classId:
+          type: string
+          description: מזהה SchoolClass
+        date:
+          type: string
+          format: date
+          description: לא תאריך עתידי (נבדק בשרת)
+        period:
+          type: integer
+          minimum: 1
+          maximum: 10
+          nullable: true
+          description: null או בלי השדה = נוכחות יומית
+        items:
+          type: array
+          minItems: 1
+          maxItems: 60
+          items:
+            type: object
+            properties:
+              studentId:
+                type: string
+                description: מזהה Student
+              status:
+                type: string
+                enum:
+                - present
+                - absent
+                - late
+            required:
+            - studentId
+            - status
+      required:
+      - classId
+      - date
+      - items
+    AttendanceExceptionInput:
+      type: object
+      properties:
+        studentId:
+          type: string
+          description: מזהה Student
+        type:
+          type: string
+          enum:
+          - late
+          - early_leave
+        date:
+          type: string
+          format: date
+          description: בלי השדה = היום
+        time:
+          type: string
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+          description: '''HH:MM'''
+        reason:
+          type: string
+          nullable: true
+          maxLength: 500
+      required:
+      - studentId
+      - type
+      - time
+    AttendanceExceptionUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        status:
+          type: string
+          enum:
+          - approved
+          - rejected
+        decisionNote:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: חובה כש-status הוא rejected (נבדק בשרת)
+    AttendanceRuleInput:
+      type: object
+      properties:
+        streakDays:
+          type: integer
+          minimum: 1
+          maximum: 30
+          description: מספר ימי היעדרות ברצף שיוצר התראה
+        monthlyAbsences:
+          type: integer
+          minimum: 1
+          maximum: 31
+          description: מספר היעדרויות בחודש שיוצר התראה
+        autoNotifyParents:
+          type: boolean
+        messageTemplate:
+          type: string
+          nullable: true
+          maxLength: 1000
+      required:
+      - streakDays
+      - monthlyAbsences
+    EventInput:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 2
+          maxLength: 120
+        type:
+          type: string
+          enum:
+          - holiday
+          - event
+          - parents_day
+          - vacation
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+          description: לא לפני startDate
+        gradeLevels:
+          type: array
+          maxItems: 12
+          items:
+            type: string
+            minLength: 1
+          description: ריק או חסר = חל על כל המוסד
+      required:
+      - title
+      - type
+      - startDate
+      - endDate
+    ForgotPasswordRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: התגובה זהה (204) גם כשהכתובת לא רשומה
+      required:
+      - email
+    GradeFeedbackInput:
+      type: object
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - text
+    GradesBulkRequest:
+      type: object
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 60
+          items:
+            type: object
+            properties:
+              studentId:
+                type: string
+                description: מזהה Student
+              score:
+                type: number
+                minimum: 0
+                maximum: 100
+                nullable: true
+                description: null = מחיקת הציון (לא הוזן), שונה מ-0
+            required:
+            - studentId
+            - score
+      required:
+      - items
+    GradingWeightInput:
+      type: object
+      properties:
+        termId:
+          type: string
+          nullable: true
+          description: מזהה Term. null = משקל לכל השנה
+        gradeLevel:
+          type: string
+          minLength: 1
+          maxLength: 10
+          description: השכבה, למשל 'ח'
+        subjectId:
+          type: string
+          description: מזהה Subject
+        weights:
+          type: array
+          minItems: 1
+          maxItems: 3
+          description: סכום percent חייב להיות 100, וכל type מופיע פעם אחת (נבדק בשרת)
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+                enum:
+                - exam
+                - quiz
+                - assignment
+              percent:
+                type: number
+                minimum: 0
+                maximum: 100
+            required:
+            - type
+            - percent
+      required:
+      - gradeLevel
+      - subjectId
+      - weights
+    GroupMembersInput:
+      type: object
+      properties:
+        studentIds:
+          type: array
+          maxItems: 500
+          uniqueItems: true
+          description: הרשימה המלאה של חברי הקבוצה אחרי השינוי. מחליפה את הרשימה הקיימת; רשימה ריקה מסירה את כל החברים
+          items:
+            type: string
+            pattern: ^[a-fA-F0-9]{24}$
+            description: מזהה Student
+      required:
+      - studentIds
+    GuardianInput:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: אימייל ההורה. אם אין לו חשבון, נשלחת אליו הזמנה
+        relation:
+          type: string
+          maxLength: 30
+          description: קרבה, למשל אם / אב / אפוטרופוס
+      required:
+      - email
+    ImportFileInput:
+      type: object
+      properties:
+        fileName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        csv:
+          type: string
+          minLength: 1
+          maxLength: 2000000
+          description: תוכן קובץ ה-CSV כטקסט, שורת כותרות ראשונה
+      required:
+      - fileName
+      - csv
+    InstitutionDetailsInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        address:
+          type: string
+          maxLength: 200
+        phone:
+          type: string
+          maxLength: 20
+          pattern: ^[0-9+\- ]{7,20}$
+        contactEmail:
+          type: string
+          format: email
+          maxLength: 254
+      required:
+      - name
+    InstitutionInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        type:
+          type: string
+          enum:
+          - elementary
+          - middle
+          - high
+          - mixed
+        yearName:
+          type: string
+          minLength: 2
+          maxLength: 30
+          description: שם שנת הלימודים הנוכחית. השרת יוצר AcademicYear פעילה ושומר אותה ב-activeYearId
+        yearStartDate:
+          type: string
+          format: date
+          description: YYYY-MM-DD
+        yearEndDate:
+          type: string
+          format: date
+          description: YYYY-MM-DD, אחרי yearStartDate
+      required:
+      - name
+      - type
+      - yearName
+      - yearStartDate
+      - yearEndDate
+    InviteInput:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: אין עוד הזמנה ממתינה לאותה כתובת במוסד
+        role:
+          type: string
+          enum:
+          - management
+          - coordinator
+          - secretary
+          - homeroom
+          - teacher
+          - parent
+          - student
+        classIds:
+          type: array
+          maxItems: 50
+          description: הכיתות של מורה / מחנך (לפי תפקיד)
+          items:
+            type: string
+            description: מזהה SchoolClass
+        studentIds:
+          type: array
+          maxItems: 10
+          description: הילדים של הורה. חובה לפחות ילד אחד כשהתפקיד parent
+          items:
+            type: string
+            description: מזהה Student
+        message:
+          type: string
+          maxLength: 500
+      required:
+      - email
+      - role
+    LessonInput:
+      type: object
+      properties:
+        classId:
+          type: string
+          description: מזהה SchoolClass
+        groupId:
+          type: string
+          nullable: true
+          description: מזהה Group. null או חסר = כל הכיתה
+        subjectId:
+          type: string
+          description: מזהה Subject
+        teacherId:
+          type: string
+          description: מזהה User של המורה
+        roomId:
+          type: string
+          nullable: true
+          description: מזהה Room. חדר מושבת מחזיר 409
+        dayOfWeek:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: 0 = ראשון ... 5 = שישי
+        period:
+          type: integer
+          minimum: 1
+          maximum: 10
+      required:
+      - classId
+      - subjectId
+      - teacherId
+      - dayOfWeek
+      - period
+    ResetPasswordRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          description: הטוקן מקישור האיפוס. חד-פעמי ותקף לזמן קצר
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: ^(?=.*[A-Za-z])(?=.*\d).+$
+          description: לפחות 8 תווים, עם אות באנגלית וספרה (מדיניות v1)
+      required:
+      - token
+      - password
+    RoomInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: ייחודי במוסד (אחרת 409)
+        type:
+          type: string
+          enum:
+          - classroom
+          - lab
+          - hall
+          description: ברירת מחדל classroom
+        capacity:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          description: להתראה בלבד, לא חוסם שיבוץ
+        notes:
+          type: string
+          maxLength: 500
+      required:
+      - name
+    StaffInput:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: ייחודי במוסד (אחרת 409)
+        roles:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+            - management
+            - coordinator
+            - secretary
+            - homeroom
+            - teacher
+          description: תפקידי צוות בלבד. בהוספה מהירה הלקוח שולח תפקיד אחד
+      required:
+      - firstName
+      - lastName
+      - email
+      - roles
+    StaffUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        phone:
+          type: string
+          maxLength: 20
+          pattern: ^[0-9+\- ]{7,20}$
+        startDate:
+          type: string
+          format: date
+        roles:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+            - management
+            - coordinator
+            - secretary
+            - homeroom
+            - teacher
+          description: הנהלה בלבד
+        status:
+          type: string
+          enum:
+          - active
+          - disabled
+          description: הנהלה בלבד. disabled = מחיקה רכה; איש צוות עם שיעורים במערכת מחזיר 409
+      description: מורה שמעדכן את הכרטיס של עצמו רשאי לשלוח רק firstName, lastName, phone (אחרת 403)
+    StudentBulkRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+          - assignClass
+          - addTag
+        studentIds:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          uniqueItems: true
+          items:
+            type: string
+            pattern: ^[a-fA-F0-9]{24}$
+            description: מזהה Student
+        classId:
+          type: string
+          pattern: ^[a-fA-F0-9]{24}$
+          description: מזהה SchoolClass. חובה כש-action הוא assignClass
+        tag:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: התגית להוספה (טקסט). חובה כש-action הוא addTag
+        confirmed:
+          type: boolean
+          default: false
+          description: אישור נוסף. חובה true כשיש יותר מ-200 תלמידים ב-studentIds
+      required:
+      - action
+      - studentIds
+    StudentImportCommitRequest:
+      type: object
+      properties:
+        jobId:
+          type: string
+          pattern: ^[a-fA-F0-9]{24}$
+          description: מזהה ImportJob שהתקבל מ-validate (בסטטוס validated)
+        fileName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        csv:
+          type: string
+          minLength: 1
+          maxLength: 2000000
+          description: אותו תוכן CSV שנשלח ל-validate. השרת בודק אותו שוב ומייבא רק שורות תקינות
+      required:
+      - jobId
+      - fileName
+      - csv
+    StudentNoteInput:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - positive
+          - discipline
+          - other
+        severity:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+          nullable: true
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: תיאור ההערה
+      required:
+      - type
+      - text
+    StudentTagInput:
+      type: object
+      properties:
+        tag:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: התגית להוספה (טקסט, לא מזהה). אם כבר קיימת אצל התלמיד, לא נוספת שוב
+      required:
+      - tag
+    StudentTransferRequest:
+      type: object
+      properties:
+        toClassId:
+          type: string
+          pattern: ^[a-fA-F0-9]{24}$
+          description: מזהה SchoolClass. חייבת להיות שונה מהכיתה הנוכחית
+        effectiveDate:
+          type: string
+          format: date
+          description: תאריך תחולה 'YYYY-MM-DD', לא לפני תחילת שנת הלימודים
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        confirmGradeChange:
+          type: boolean
+          default: false
+          description: אישור מפורש להעברה לכיתה בשכבה אחרת. בלי true השרת דוחה העברה כזו
+      required:
+      - toClassId
+      - effectiveDate
+    SubjectInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+          description: ייחודי במוסד
+        code:
+          type: string
+          minLength: 2
+          maxLength: 12
+          description: ייחודי במוסד, נשמר באותיות גדולות
+        grades:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          description: שכבות שבהן נלמד המקצוע. ברירת מחדל רשימה ריקה
+      required:
+      - name
+      - code
+    TermInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 60
+        startDate:
+          type: string
+          format: date
+          description: YYYY-MM-DD
+        endDate:
+          type: string
+          format: date
+          description: YYYY-MM-DD, אחרי startDate. המחזור לא חופף למחזור קיים באותה שנה
+      required:
+      - name
+      - startDate
+      - endDate
+    TranscriptsBulkRequest:
+      type: object
+      properties:
+        termId:
+          type: string
+          description: מזהה Term
+        classId:
+          type: string
+          description: מזהה SchoolClass
+        studentIds:
+          type: array
+          minItems: 1
+          maxItems: 60
+          description: בלי השדה = כל התלמידים בכיתה. תלמיד אחד = [studentId]
+          items:
+            type: string
+            description: מזהה Student
+      required:
+      - termId
+      - classId
+    UserUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        roles:
+          type: array
+          minItems: 1
+          maxItems: 7
+          uniqueItems: true
+          description: התפקידים החדשים של המשתמש. מנהל לא יכול להוריד תפקיד לעצמו
+          items:
+            type: string
+            enum:
+            - management
+            - coordinator
+            - secretary
+            - homeroom
+            - teacher
+            - parent
+            - student
+    ValidateLessonRequest:
+      type: object
+      properties:
+        lessonId:
+          type: string
+          description: מזהה Lesson. נשלח בעריכה כדי שהשיעור לא יתנגש עם עצמו
+        classId:
+          type: string
+          description: מזהה SchoolClass
+        groupId:
+          type: string
+          nullable: true
+          description: מזהה Group
+        subjectId:
+          type: string
+          description: מזהה Subject
+        teacherId:
+          type: string
+          description: מזהה User של המורה
+        roomId:
+          type: string
+          nullable: true
+          description: מזהה Room
+        dayOfWeek:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: 0 = ראשון ... 5 = שישי
+        period:
+          type: integer
+          minimum: 1
+          maximum: 10
+      required:
+      - classId
+      - subjectId
+      - teacherId
+      - dayOfWeek
+      - period
+    InviteMail:
+      type: object
+      description: בגרסה 1 לא נשלח מייל אמיתי. התוכן חוזר בתשובה ומוצג ביומן ההזמנות
+      properties:
+        to:
+          type: string
+          format: email
+        subject:
+          type: string
+        body:
+          type: string
+          description: כולל את קישור ההזמנה
+        sentAt:
+          type: string
+          format: date-time
+      required:
+      - to
+      - subject
+      - body
+      - sentAt
+    InviteSendResult:
+      type: object
+      properties:
+        id:
+          type: string
+        mail:
+          $ref: '#/components/schemas/InviteMail'
+      required:
+      - id
+      - mail
   responses:
     Conflict:
       description: רשומה עם אותם נתונים כבר קיימת (DUPLICATE)
