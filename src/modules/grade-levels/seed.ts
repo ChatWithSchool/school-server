@@ -19,12 +19,6 @@ export async function seed(): Promise<void> {
     { name: 'ט', order: 9, classCount: 1 },
   ];
 
-  await GradeLevel.deleteMany({
-    institutionId: inst._id,
-    yearId: year._id,
-    name: { $nin: items.map((level) => level.name) },
-  });
-
   for (const level of items) {
     await GradeLevel.updateOne(
       { institutionId: inst._id, yearId: year._id, name: level.name },
