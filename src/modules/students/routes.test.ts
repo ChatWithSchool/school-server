@@ -24,5 +24,6 @@ describe('students (without a database)', () => {
       .get('/api/students?class=abc')
       .set('Authorization', `Bearer ${token(['management'])}`); // תפקיד עם גישה ל-S01
     expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 });
