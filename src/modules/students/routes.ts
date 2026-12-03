@@ -3,11 +3,38 @@ import { Types } from 'mongoose';
 import { authorize } from '../../middleware/authorize';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { AppError } from '../../utils/AppError';
+import { isValidIsraeliId } from '../../utils/israeliId';
 import { parsePagination, toPage } from '../../utils/pagination';
 import { Student } from '../../models';
 import { getScopedClassIds } from '../../services/scope';
 
 const router = Router();
+
+// GET /api/students/check-duplicate?nationalId=...
+// להשאיר לפני GET /students/:id, אחרת "check-duplicate" ייתפס כ-id
+router.get(
+  '/students/check-duplicate',
+  authorize('S02', 'read'),
+  asyncHandler(async (req, res) => {
+    const nationalId = typeof req.query.nationalId === 'string' ? req.query.nationalId.trim() : '';
+
+    if (!isValidIsraeliId(nationalId)) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'תעודת זהות לא תקינה');
+    }
+
+    const existing = await Student.findOne({
+      institutionId: req.user!.institutionId,
+      nationalId,
+    })
+      .select('_id')
+      .lean();
+
+    res.json({
+      duplicate: Boolean(existing),
+      studentId: existing ? String(existing._id) : null,
+    });
+  }),
+);
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
