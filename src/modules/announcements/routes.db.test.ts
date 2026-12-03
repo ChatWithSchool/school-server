@@ -92,5 +92,6 @@ describeDb('announcements API (with a database)', () => {
     expect(me.status).toBe(200);
     expect(me.body.permissions.S03).toBe('scoped');
     expect(me.body.landing).toBe('T06');
+    expect(typeof me.body.user.institutionId).toBe('string');
   });
 });
