@@ -22,7 +22,7 @@ type GradeEntry = {
   weight: number | null;
 };
 
-// הנחה: השוואת הציון האחרון לממוצע הקודמים. סף של 2 נקודות. לבדוק מול החוזה.
+// הנחה: השוואת הציון האחרון לממוצע הקודמים. סף של 2 נקודות.
 function calculateTrend(entries: GradeEntry[]): 'up' | 'down' | 'flat' {
   if (entries.length < 2) return 'flat';
   const last = entries[entries.length - 1].score;
@@ -93,7 +93,7 @@ router.get(
 
     const student = await Student.findOne({ _id: id, institutionId, deletedAt: null }).lean();
     if (!student) {
-      throw new AppError(404, 'STUDENT_NOT_FOUND', 'התלמיד לא נמצא');
+      throw new AppError(404, 'NOT_FOUND', 'התלמיד לא נמצא');
     }
 
     // הרשאות scoped: התלמיד עצמו, אפוטרופוס שלו, או כיתה שבטווח של המורה/המחנכת
