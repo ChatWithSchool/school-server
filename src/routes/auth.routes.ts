@@ -68,6 +68,7 @@ authRouter.get(
         firstName: user.firstName,
         lastName: user.lastName,
         email: user.email,
+        institutionId: String(user.institutionId),
         roles,
       },
       permissions: permissionsFor(roles),
