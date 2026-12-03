@@ -97,7 +97,7 @@ router.get(
 
     const assessment = await Assessment.findOne({ _id: id, institutionId }).lean();
     if (!assessment) {
-      throw new AppError(404, 'ASSESSMENT_NOT_FOUND', 'המבחן לא נמצא');
+      throw new AppError(404, 'NOT_FOUND', 'המבחן לא נמצא');
     }
 
     if (req.accessLevel === 'scoped') {
