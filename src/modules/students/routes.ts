@@ -1,14 +1,18 @@
 import { Router } from 'express';
 import { Types } from 'mongoose';
 import { authorize } from '../../middleware/authorize';
+import { validateBody } from '../../middleware/validate';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { AppError } from '../../utils/AppError';
 import { isValidIsraeliId } from '../../utils/israeliId';
 import { parsePagination, toPage } from '../../utils/pagination';
-import { Student } from '../../models';
+import { SchoolClass, Student } from '../../models';
 import { getScopedClassIds } from '../../services/scope';
+import { studentInputSchema, type StudentInput } from './schema';
 
 const router = Router();
+
+const DUPLICATE_NATIONAL_ID = 'תלמיד עם תעודת זהות זו כבר קיים במוסד';
 
 // GET /api/students/check-duplicate?nationalId=...
 // להשאיר לפני GET /students/:id, אחרת "check-duplicate" ייתפס כ-id
@@ -109,6 +113,100 @@ router.get(
     }));
 
     res.json(toPage(mapped, total, page, size));
+  }),
+);
+
+// ---------- סרבר ב': כתיבה (S02) ----------
+
+// הכיתה חייבת להיות של המוסד של המשתמש. כיתה של מוסד אחר פשוט "לא נמצאת"
+async function ensureClassInInstitution(classId: string, institutionId: string) {
+  const exists = await SchoolClass.exists({ _id: classId, institutionId });
+  if (!exists) throw new AppError(404, 'NOT_FOUND', 'הכיתה לא נמצאה');
+}
+
+// ת"ז יחידה במוסד (בעריכה, בלי התלמיד עצמו)
+async function ensureUniqueNationalId(
+  nationalId: string,
+  institutionId: string,
+  excludeId?: string,
+) {
+  const filter: Record<string, unknown> = { institutionId, nationalId };
+  if (excludeId) filter._id = { $ne: excludeId };
+  if (await Student.exists(filter)) {
+    throw new AppError(400, 'VALIDATION_ERROR', DUPLICATE_NATIONAL_ID);
+  }
+}
+
+// שגיאת אינדקס ייחודי של MongoDB (שתי בקשות עם אותה ת"ז באותו רגע)
+function isDuplicateKeyError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { code?: number }).code === 11000;
+}
+
+// גוף הבקשה -> שדות המודל (תאריך הלידה נשמר כ-Date)
+function toStudentFields(body: StudentInput) {
+  return {
+    ...body,
+    birthDate: body.birthDate ? new Date(body.birthDate) : undefined,
+  };
+}
+
+// POST /api/students
+router.post(
+  '/students',
+  authorize('S02', 'write'),
+  validateBody(studentInputSchema),
+  asyncHandler(async (req, res) => {
+    const body = req.body as StudentInput;
+    const institutionId = req.user!.institutionId;
+
+    await ensureClassInInstitution(body.classId, institutionId);
+    await ensureUniqueNationalId(body.nationalId, institutionId);
+
+    try {
+      // institutionId תמיד מהטוקן, אף פעם לא מהגוף
+      const created = await Student.create({ ...toStudentFields(body), institutionId });
+      res.status(201).json({ id: String(created._id) });
+    } catch (err) {
+      if (isDuplicateKeyError(err)) {
+        throw new AppError(400, 'VALIDATION_ERROR', DUPLICATE_NATIONAL_ID);
+      }
+      throw err;
+    }
+  }),
+);
+
+// PUT /api/students/:id
+// PUT מחליף את כל השדות, ולכן הגוף הוא אותה סכמה כמו ב-POST (StudentInput בחוזה)
+router.put(
+  '/students/:id',
+  authorize('S02', 'write'),
+  validateBody(studentInputSchema),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    if (!Types.ObjectId.isValid(id)) throw new AppError(400, 'BAD_ID', 'מזהה לא תקין');
+
+    const body = req.body as StudentInput;
+    const institutionId = req.user!.institutionId;
+
+    await ensureClassInInstitution(body.classId, institutionId);
+    await ensureUniqueNationalId(body.nationalId, institutionId, id);
+
+    try {
+      // institutionId בסינון: תלמיד של מוסד אחר "לא נמצא". תלמיד שנמחק (מחיקה רכה) לא מתעדכן
+      const updated = await Student.findOneAndUpdate(
+        { _id: id, institutionId, deletedAt: null },
+        { $set: toStudentFields(body) },
+        { new: true },
+      );
+      if (!updated) throw new AppError(404, 'NOT_FOUND', 'התלמיד לא נמצא');
+    } catch (err) {
+      if (isDuplicateKeyError(err)) {
+        throw new AppError(400, 'VALIDATION_ERROR', DUPLICATE_NATIONAL_ID);
+      }
+      throw err;
+    }
+
+    res.status(204).end();
   }),
 );
 
