@@ -67,3 +67,39 @@ describe('GET /api/staff/available', () => {
     expect(badSlot.status).toBe(400);
   });
 });
+
+describe('POST /api/lessons/:id/substitute', () => {
+  const URL_OK = '/api/lessons/000000000000000000000009/substitute';
+  const body = { date: '2026-10-18', substituteTeacherId: '000000000000000000000003' };
+  const manager = `Bearer ${tokenFor('management')}`;
+
+  it('returns 401 without a token', async () => {
+    const res = await request(app).post(URL_OK).send(body);
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('UNAUTHENTICATED');
+  });
+
+  it('returns 403 to a teacher, who has no access to T03', async () => {
+    const res = await request(app)
+      .post(URL_OK)
+      .set('Authorization', `Bearer ${tokenFor('teacher')}`)
+      .send(body);
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('returns 400 for an invalid body', async () => {
+    const res = await request(app).post(URL_OK).set('Authorization', manager).send({ date: 'x' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('returns 400 for a lesson id that is not an ObjectId', async () => {
+    const res = await request(app)
+      .post('/api/lessons/not-an-id/substitute')
+      .set('Authorization', manager)
+      .send(body);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_ID');
+  });
+});
