@@ -13,7 +13,12 @@ export const createGroupSchema = z.object({
     .regex(/^[a-f\d]{24}$/i)
     .optional(),
 });
-export const updateGroupSchema = createGroupSchema.partial();
+// PUT /groups/:id/members — הרשימה המלאה של חברי הקבוצה (מחליפה את הקיימת)
+export const setGroupMembersSchema = z.object({
+  studentIds: z
+    .array(z.string().regex(/^[a-f\d]{24}$/i, 'מזהה תלמיד אינו תקין'))
+    .refine((ids) => new Set(ids).size === ids.length, 'תלמיד מופיע יותר מפעם אחת'),
+});
 
 export const groupListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -25,3 +30,4 @@ export const groupListQuerySchema = z.object({
 });
 
 export type CreateGroup = z.infer<typeof createGroupSchema>;
+export type SetGroupMembers = z.infer<typeof setGroupMembersSchema>;
