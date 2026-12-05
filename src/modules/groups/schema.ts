@@ -17,6 +17,7 @@ export const createGroupSchema = z.object({
 export const setGroupMembersSchema = z.object({
   studentIds: z
     .array(z.string().regex(/^[a-f\d]{24}$/i, 'מזהה תלמיד אינו תקין'))
+    .max(500, 'אפשר עד 500 תלמידים בקבוצה')
     .refine((ids) => new Set(ids).size === ids.length, 'תלמיד מופיע יותר מפעם אחת'),
 });
 
