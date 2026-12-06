@@ -1,8 +1,22 @@
 import { z } from 'zod';
 
-export const createUseradminSchema = z.object({
-  name: z.string().trim().min(2, 'חובה שם (לפחות 2 תווים)').max(80),
-});
-export const updateUseradminSchema = createUseradminSchema.partial();
+const ROLES = [
+  'management',
+  'coordinator',
+  'secretary',
+  'homeroom',
+  'teacher',
+  'parent',
+  'student',
+] as const;
 
-export type CreateUseradmin = z.infer<typeof createUseradminSchema>;
+/** UserUpdate in openapi.yaml: the new roles of the user. */
+export const updateUserSchema = z.object({
+  roles: z
+    .array(z.enum(ROLES))
+    .min(1, 'יש לבחור לפחות תפקיד אחד')
+    .max(7, 'אפשר לבחור עד 7 תפקידים')
+    .refine((r) => new Set(r).size === r.length, 'תפקיד מופיע יותר מפעם אחת'),
+});
+
+export type UpdateUser = z.infer<typeof updateUserSchema>;
