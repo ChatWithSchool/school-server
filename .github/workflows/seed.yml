@@ -1,0 +1,31 @@
+name: Seed demo data
+
+# Manual only: run it from the Actions tab. It reads MONGODB_URI, JWT_SECRET and SEED_PASSWORD
+# from the secrets of the chosen environment (dev or stage).
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'dev or stage'
+        required: true
+        default: dev
+        type: choice
+        options: [dev, stage]
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run the seed
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          SEED_PASSWORD: ${{ secrets.SEED_PASSWORD }}
+        run: npm run seed
