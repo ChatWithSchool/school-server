@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
-import { User } from '../models';
+import { Student, User } from '../models';
 import { requireAuth, signToken } from '../middleware/auth';
 import { validateBody } from '../middleware/validate';
 import { landingFor, permissionsFor } from '../permissions';
@@ -62,6 +62,15 @@ authRouter.get(
     const user = await User.findById(req.user!.id).lean();
     if (!user) throw new AppError(401, 'UNAUTHENTICATED', 'נדרשת התחברות');
     const roles = req.user!.roles;
+    // The students linked to this user: the student herself, or a parent's children. Empty for staff.
+    const students = await Student.find({
+      institutionId: user.institutionId,
+      deletedAt: { $exists: false },
+      $or: [{ userId: user._id }, { 'guardians.userId': user._id }],
+    })
+      .select('_id firstName lastName')
+      .sort({ lastName: 1, firstName: 1 })
+      .lean();
     res.json({
       user: {
         id: String(user._id),
@@ -70,6 +79,11 @@ authRouter.get(
         email: user.email,
         institutionId: String(user.institutionId),
         roles,
+        students: students.map((s) => ({
+          id: String(s._id),
+          firstName: s.firstName,
+          lastName: s.lastName,
+        })),
       },
       permissions: permissionsFor(roles),
       landing: landingFor(roles),

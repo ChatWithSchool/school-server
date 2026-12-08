@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createApp } from '../../app';
 import { connectDb, disconnectDb } from '../../db/connect';
 import { DEMO_PASSWORD, seedCore } from '../../seed/core';
-import { stfMail } from '../../seed/names';
+import { parMail, stfMail } from '../../seed/names';
 
 // Integration test: runs only when MONGODB_URI_TEST is set (a local MongoDB or the CI service).
 const uri = process.env.MONGODB_URI_TEST;
@@ -93,5 +93,18 @@ describeDb('announcements API (with a database)', () => {
     expect(me.body.permissions.S03).toBe('scoped');
     expect(me.body.landing).toBe('T06');
     expect(typeof me.body.user.institutionId).toBe('string');
+    expect(me.body.user.students).toEqual([]);
+  });
+
+  it('returns the linked children of a parent on /me', async () => {
+    const parent = await login(parMail(0));
+    const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${parent}`);
+    expect(me.status).toBe(200);
+    expect(me.body.user.students).toHaveLength(1);
+    expect(me.body.user.students[0]).toEqual({
+      id: expect.any(String),
+      firstName: expect.any(String),
+      lastName: expect.any(String),
+    });
   });
 });
