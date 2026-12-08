@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { Types } from 'mongoose';
-import { authorize } from '../../middleware/authorize';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { Term } from './model';
@@ -9,9 +8,10 @@ const router = Router();
 
 // GET /api/terms?yearId=...  (I03 · מחזורי הערכה)
 // התשובה זהה לסכמה TermList בחוזה: { items: Term[] }
+// פתוח לקריאה לכל משתמש מחובר: בורר המחצית ב-G02 וב-G08 צריך אותו, והמחציות אינן מידע רגיש.
+// ההתחברות נבדקת ב-requireAuth שבראש הנתיבים המוגנים (app.ts).
 router.get(
   '/terms',
-  authorize('I03', 'read'),
   asyncHandler(async (req, res) => {
     const { yearId } = req.query;
     const filter: Record<string, unknown> = { institutionId: req.user!.institutionId };
