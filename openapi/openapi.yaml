@@ -6741,12 +6741,16 @@ components:
                       type: string
                     authorId:
                       type: string
+                    authorName:
+                      type: string
+                      description: שם המורה שכתבה את המשוב. השרת מצרף אותו, כי לתלמיד ולהורה אין גישה ל-GET /staff
                     createdAt:
                       type: string
                       format: date-time
                   required:
                   - text
                   - authorId
+                  - authorName
                   - createdAt
             required:
             - subjectId
