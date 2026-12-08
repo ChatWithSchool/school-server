@@ -27,13 +27,16 @@ describe('GET /api/me/today (authorization)', () => {
     expect(res.body.error.code).toBe('INVALID_TOKEN');
   });
 
-  it.each(['management', 'secretary', 'parent'] as const)('returns 403 for %s', async (role) => {
-    const res = await request(app)
-      .get('/api/me/today')
-      .set('Authorization', `Bearer ${tokenFor(role)}`);
-    expect(res.status).toBe(403);
-    expect(res.body.error.code).toBe('FORBIDDEN');
-  });
+  it.each(['management', 'secretary', 'coordinator', 'parent', 'student'] as const)(
+    'returns 403 for %s',
+    async (role) => {
+      const res = await request(app)
+        .get('/api/me/today')
+        .set('Authorization', `Bearer ${tokenFor(role)}`);
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
+    },
+  );
 });
 
 describe('GET /api/staff/available', () => {
