@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { authorize } from '../../middleware/authorize';
-import { Lesson, SchoolEvent, StaffProfile, User } from '../../models';
+import { Lesson, SchoolClass, SchoolEvent, StaffProfile, User } from '../../models';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { toDateOnly, weekday } from '../../utils/dateOnly';
 import { LessonSubstitution } from './model';
+import { getActiveYearId } from '../../utils/s04';
 
 /**
  * Routes of the substitutions module. It is shared by T06 (my day) and T03 (substitute teacher):
@@ -38,6 +39,10 @@ router.get(
       return;
     }
 
+    // only lessons of the active academic year
+    const yearId = await getActiveYearId(institutionId);
+    if (!yearId) throw new AppError(404, 'NOT_FOUND', 'לא נמצאה שנת לימודים פעילה');
+
     // today's substitutions (one lesson has at most one substitute per day)
     const subs = await LessonSubstitution.find({ institutionId, date }).lean();
     const replacedAway = new Set(
@@ -50,23 +55,56 @@ router.get(
     // my own lessons today, plus lessons I cover today
     const lessons = await Lesson.find({
       institutionId,
+      yearId,
       $or: [{ teacherId: me, dayOfWeek: weekday(date) }, { _id: { $in: [...covering] } }],
     })
       .sort({ period: 1 })
       .lean();
 
-    const mapped = lessons
-      .filter((l) => !replacedAway.has(String(l._id))) // someone else teaches it today
-      .map((l) => ({
-        lessonId: String(l._id),
-        period: l.period,
-        classId: String(l.classId),
-        subjectId: String(l.subjectId),
-        roomId: l.roomId ? String(l.roomId) : null,
-        substituteTeacherId: covering.has(String(l._id)) ? me : null,
-        // TODO: no source for a changed room in the schemas yet. Waiting for the team lead.
-        roomChanged: false,
-      }));
+    // a vacation of some grades only: lessons of those classes do not happen today
+    const gradeEvents = await SchoolEvent.find({
+      institutionId,
+      type: { $in: ['holiday', 'vacation'] },
+      startDate: { $lte: date },
+      endDate: { $gte: date },
+      'gradeLevels.0': { $exists: true },
+    })
+      .select('title gradeLevels')
+      .lean();
+    const gradesOff = gradeEvents.flatMap((e) => e.gradeLevels ?? []);
+
+    let classesOff = new Set<string>();
+    if (gradesOff.length > 0) {
+      const off = await SchoolClass.find({
+        _id: { $in: lessons.map((l) => l.classId) },
+        grade: { $in: gradesOff },
+      })
+        .select('_id')
+        .lean();
+      classesOff = new Set(off.map((c) => String(c._id)));
+    }
+
+    const visible = lessons.filter(
+      (l) =>
+        !replacedAway.has(String(l._id)) && // someone else teaches it today
+        !classesOff.has(String(l.classId)),
+    );
+
+    // all of today's lessons fall on a grade vacation: a day off message, not an empty list
+    if (visible.length === 0 && classesOff.size > 0) {
+      res.json({ date, isDayOff: true, dayOffTitle: gradeEvents[0].title, lessons: [] });
+      return;
+    }
+    const mapped = visible.map((l) => ({
+      lessonId: String(l._id),
+      period: l.period,
+      classId: String(l.classId),
+      subjectId: String(l.subjectId),
+      roomId: l.roomId ? String(l.roomId) : null,
+      substituteTeacherId: covering.has(String(l._id)) ? me : null,
+      // TODO: no source for a changed room in the schemas yet. Waiting for the team lead.
+      roomChanged: false,
+    }));
 
     res.json({ date, isDayOff: false, dayOffTitle: null, lessons: mapped });
   }),
