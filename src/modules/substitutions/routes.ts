@@ -5,7 +5,10 @@ import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { toDateOnly, weekday } from '../../utils/dateOnly';
 import { LessonSubstitution } from './model';
-
+import { Types } from 'mongoose';
+import { validateBody } from '../../middleware/validate';
+import { getScopedClassIds } from '../../services/scope';
+import { assignSubstituteSchema, type AssignSubstituteBody } from './schema';
 /**
  * Routes of the substitutions module. It is shared by T06 (my day) and T03 (substitute teacher):
  * each screen adds its own routes here and imports the model from './model'.
@@ -176,6 +179,105 @@ router.get(
       }));
 
     res.json({ items });
+  }),
+);
+
+/** True when the teacher has a lesson in this slot, or already substitutes in it on this date. */
+async function isBusy(
+  institutionId: string,
+  teacherId: string,
+  date: string,
+  dayOfWeek: number,
+  period: number,
+): Promise<boolean> {
+  if (await Lesson.exists({ institutionId, teacherId, dayOfWeek, period })) return true;
+
+  const substitutions = await LessonSubstitution.find({
+    institutionId,
+    date,
+    substituteTeacherId: teacherId,
+  })
+    .select('lessonId')
+    .lean();
+  if (substitutions.length === 0) return false;
+
+  const clash = await Lesson.exists({
+    _id: { $in: substitutions.map((s) => s.lessonId) },
+    institutionId,
+    period,
+  });
+  return Boolean(clash);
+}
+
+// POST /api/lessons/:id/substitute  (T03 · ממלא מקום ומורים זמינים)
+// A one-time substitute for one date. It does not change the permanent timetable.
+router.post(
+  '/lessons/:id/substitute',
+  authorize('T03', 'write'),
+  validateBody(assignSubstituteSchema),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    if (!Types.ObjectId.isValid(id)) throw new AppError(400, 'BAD_ID', 'מזהה השיעור אינו תקין');
+
+    // institutionId and assignedBy come from the token, never from the body
+    const institutionId = req.user!.institutionId;
+    const { date, substituteTeacherId } = req.body as AssignSubstituteBody;
+
+    const lesson = await Lesson.findOne({ _id: id, institutionId })
+      .select('classId teacherId dayOfWeek period')
+      .lean();
+    if (!lesson) throw new AppError(404, 'NOT_FOUND', 'השיעור לא נמצא');
+
+    if (req.accessLevel === 'scoped') {
+      const mine = await getScopedClassIds(req.user!.id);
+      if (!mine.some((c) => String(c) === String(lesson.classId))) {
+        throw new AppError(403, 'FORBIDDEN', 'אין הרשאה לשבץ ממלא מקום לכיתה זו');
+      }
+    }
+
+    if (weekday(date) !== lesson.dayOfWeek) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'התאריך אינו תואם ליום של השיעור');
+    }
+    if (substituteTeacherId === String(lesson.teacherId)) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'לא ניתן לשבץ את המורה הנעדר כממלא מקום');
+    }
+
+    // the substitute must be an active teacher of this institution
+    const [teacher, profile] = await Promise.all([
+      User.exists({ _id: substituteTeacherId, institutionId, roles: 'teacher', status: 'active' }),
+      StaffProfile.exists({ institutionId, userId: substituteTeacherId }),
+    ]);
+    if (!teacher || !profile) throw new AppError(404, 'NOT_FOUND', 'ממלא המקום לא נמצא');
+
+    if (await isBusy(institutionId, substituteTeacherId, date, lesson.dayOfWeek, lesson.period)) {
+      throw new AppError(409, 'TEACHER_BUSY', 'למורה שנבחר יש שיעור באותה שעה');
+    }
+
+    try {
+      const created = await LessonSubstitution.create({
+        institutionId,
+        lessonId: lesson._id,
+        date,
+        absentTeacherId: lesson.teacherId, // the absence is recorded on the substitution itself
+        substituteTeacherId,
+        assignedBy: req.user!.id,
+      });
+      // 200 + LessonSubstitution, as the contract says
+      res.status(200).json({
+        id: String(created._id),
+        lessonId: String(created.lessonId),
+        date: created.date,
+        absentTeacherId: String(created.absentTeacherId),
+        substituteTeacherId: String(created.substituteTeacherId),
+        assignedBy: String(created.assignedBy),
+      });
+    } catch (e) {
+      // the unique index (lesson + date) also covers two requests arriving at once
+      if ((e as { code?: number }).code === 11000) {
+        throw new AppError(409, 'ALREADY_SUBSTITUTED', 'לשיעור כבר שובץ ממלא מקום בתאריך זה');
+      }
+      throw e;
+    }
   }),
 );
 
