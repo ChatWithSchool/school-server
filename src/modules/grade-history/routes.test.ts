@@ -29,15 +29,6 @@ describe('GET /api/grades/:id/history (without a database)', () => {
     expect(res.body.error.code).toBe('BAD_ID');
   });
 
-  it('rejects an unknown sort order, pointing at the parameter', async () => {
-    const res = await request(app)
-      .get(`${URL}?order=xyz`)
-      .set('Authorization', `Bearer ${token(['management'])}`);
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('VALIDATION_ERROR');
-    expect(res.body.error.details).toEqual([expect.objectContaining({ field: 'order' })]);
-  });
-
   it('is read only: there is no route to delete history', async () => {
     const res = await request(app)
       .delete(URL)

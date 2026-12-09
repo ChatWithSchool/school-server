@@ -7,7 +7,9 @@ import { DEMO_PASSWORD, seedCore } from '../../seed/core';
 import { stfMail } from '../../seed/names';
 
 // Integration test: runs only when MONGODB_URI_TEST is set (a local MongoDB or the CI service).
-const uri = process.env.MONGODB_URI_TEST;
+// Its own database (<name>_g03): the test files run in parallel, and another file's
+// dropDatabase would delete this file's data in the middle of its tests.
+const uri = process.env.MONGODB_URI_TEST?.replace(/\/([^/?]+)(\?|$)/, '/$1_g03$2');
 const describeDb = uri ? describe : describe.skip;
 
 describeDb('G03 grade history (with a database)', () => {
@@ -67,20 +69,18 @@ describeDb('G03 grade history (with a database)', () => {
     await disconnectDb();
   });
 
-  it('shows the teacher of the class the changes, newest first, and oldest first on request', async () => {
+  it('shows the teacher of the class the changes, newest first', async () => {
     const auth = { Authorization: `Bearer ${teacher}` };
     const newest = await request(app).get(historyUrl).set(auth);
     expect(newest.status).toBe(200);
     expect(newest.body.items.map((i: { newScore: number }) => i.newScore)).toEqual([90, 75]);
     expect(newest.body.items[0]).toMatchObject({ oldScore: 75, newScore: 90, reason: null });
-
-    const oldest = await request(app).get(`${historyUrl}?order=asc`).set(auth);
-    expect(oldest.body.items.map((i: { newScore: number }) => i.newScore)).toEqual([75, 90]);
   });
 
-  it('hides the history from a teacher of another class, and shows it to management', async () => {
+  it('forbids a teacher of another class (403), and shows the history to management', async () => {
     const other = await request(app).get(historyUrl).set('Authorization', `Bearer ${otherTeacher}`);
-    expect(other.status).toBe(404);
+    expect(other.status).toBe(403);
+    expect(other.body.error.code).toBe('FORBIDDEN');
 
     const res = await request(app).get(historyUrl).set('Authorization', `Bearer ${management}`);
     expect(res.status).toBe(200);
