@@ -1,6 +1,5 @@
 import { Types } from 'mongoose';
-import { Institution, Student, User } from '../../models';
-import { GradeHistory } from './model';
+import { GradeHistory, Institution, Student, User } from '../../models';
 
 type SeedMode = 'empty' | 'few' | 'many';
 type GradeReference = { _id: Types.ObjectId; studentId: Types.ObjectId };

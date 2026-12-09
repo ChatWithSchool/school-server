@@ -1,11 +1,10 @@
 import { Router } from 'express';
 import { Types } from 'mongoose';
 import { authorize } from '../../middleware/authorize';
-import { Grade, Student } from '../../models';
+import { Grade, GradeHistory, Student } from '../../models';
 import { getScopedClassIds } from '../../services/scope';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
-import { GradeHistory } from './model';
 
 const router = Router();
 

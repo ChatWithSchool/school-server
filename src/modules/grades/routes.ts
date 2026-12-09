@@ -1,12 +1,19 @@
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { Student } from '../../models/student.model';
-import { Assessment, Grade } from '../../models';
+import { Assessment, Grade, GradeHistory } from '../../models';
 import { GradeFeedback } from '../../models/gradeFeedback.model';
 import { authorize } from '../../middleware/authorize';
+import { validateBody } from '../../middleware/validate';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { getScopedClassIds } from '../../services/scope';
+import {
+  gradesBulkSchema,
+  gradeFeedbackSchema,
+  type GradesBulk,
+  type GradeFeedbackInput,
+} from './schema';
 
 const router = Router();
 
@@ -172,6 +179,146 @@ router.get(
     });
 
     res.json({ studentId: id, termId: termId ?? null, subjects });
+  }),
+);
+
+/**
+ * The assessment a write (G01) is about. 404 when it is not in the user's institution; for a
+ * "scoped" teacher, 403 FORBIDDEN when it belongs to a class that is not hers (server B guide,
+ * step 4: writing outside your own data is 403).
+ */
+async function findAssessmentForWrite(req: Request, assessmentId: unknown) {
+  const assessment = await Assessment.findOne({
+    _id: assessmentId,
+    institutionId: req.user!.institutionId,
+  })
+    .select('classId')
+    .lean();
+  if (!assessment) throw new AppError(404, 'NOT_FOUND', 'המבחן לא נמצא');
+
+  if (req.accessLevel === 'scoped') {
+    const classIds = await getScopedClassIds(req.user!.id);
+    const allowed = classIds.some((c) => String(c) === String(assessment.classId));
+    if (!allowed) throw new AppError(403, 'FORBIDDEN', 'אין הרשאה לכתוב ציונים לכיתה זו');
+  }
+  return assessment;
+}
+
+// PUT /api/assessments/:id/grades/bulk
+// Autosave of the table: only the cells that changed are written. A change to an existing grade
+// (not null) is written to the history (G03). null clears a grade and is different from 0.
+router.put(
+  '/assessments/:id/grades/bulk',
+  authorize('G01', 'write'),
+  validateBody(gradesBulkSchema),
+  asyncHandler(async (req, res) => {
+    // 1. skeleton: id, body, assessment in scope
+    const { id } = req.params;
+    if (!Types.ObjectId.isValid(id)) throw new AppError(400, 'BAD_ID', 'מזהה לא תקין');
+    const { items } = req.body as GradesBulk;
+    const institutionId = req.user!.institutionId;
+    const assessment = await findAssessmentForWrite(req, id);
+
+    // 2. every student must be an active student of the assessment's class.
+    // 400 with a detail per cell (and not 404), so the client can mark the row.
+    const studentIds = items.map((i) => i.studentId);
+    const students = await Student.find({
+      _id: { $in: studentIds },
+      institutionId,
+      classId: assessment.classId,
+      deletedAt: null,
+    })
+      .select('_id')
+      .lean();
+    const known = new Set(students.map((s) => String(s._id)));
+    const unknown = items.flatMap((item, i) =>
+      known.has(item.studentId)
+        ? []
+        : [{ field: `items.${i}.studentId`, message: 'התלמיד לא שייך לכיתה של המבחן' }],
+    );
+    if (unknown.length) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'הנתונים שנשלחו אינם תקינים', unknown);
+    }
+
+    // 3. write only what changed; an empty cell that was never entered is not stored
+    const existing = await Grade.find({
+      institutionId,
+      assessmentId: id,
+      studentId: { $in: studentIds },
+    })
+      .select('_id studentId score')
+      .lean();
+    const byStudent = new Map(existing.map((g) => [String(g.studentId), g]));
+    const changed = items.filter((item) => {
+      const prev = byStudent.get(item.studentId);
+      return prev ? (prev.score ?? null) !== item.score : item.score !== null;
+    });
+
+    if (changed.length) {
+      const oid = (v: string) => new Types.ObjectId(v);
+      await Grade.bulkWrite(
+        changed.map((item) => ({
+          updateOne: {
+            // institutionId is in the filter, so an upsert also stores it on a new grade
+            filter: {
+              institutionId: oid(institutionId),
+              assessmentId: oid(id),
+              studentId: oid(item.studentId),
+            },
+            update: { $set: { score: item.score, updatedBy: oid(req.user!.id) } },
+            upsert: true,
+          },
+        })),
+      );
+
+      // 4. history (G03): only a change of a grade that had a value
+      const history = changed.flatMap((item) => {
+        const prev = byStudent.get(item.studentId);
+        if (!prev || prev.score === null || prev.score === undefined) return [];
+        return [
+          {
+            institutionId,
+            gradeId: prev._id,
+            studentId: item.studentId,
+            changedBy: req.user!.id,
+            previousGrade: prev.score,
+            newGrade: item.score,
+          },
+        ];
+      });
+      if (history.length) await GradeHistory.insertMany(history);
+    }
+
+    res.status(204).end();
+  }),
+);
+
+// POST /api/grades/:id/feedback
+router.post(
+  '/grades/:id/feedback',
+  authorize('G01', 'write'),
+  validateBody(gradeFeedbackSchema),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    if (!Types.ObjectId.isValid(id)) throw new AppError(400, 'BAD_ID', 'מזהה לא תקין');
+    const { text } = req.body as GradeFeedbackInput;
+    const institutionId = req.user!.institutionId;
+
+    const grade = await Grade.findOne({ _id: id, institutionId })
+      .select('assessmentId studentId')
+      .lean();
+    if (!grade) throw new AppError(404, 'NOT_FOUND', 'הציון לא נמצא');
+    // the grade's assessment decides whether this teacher may write feedback on it
+    await findAssessmentForWrite(req, grade.assessmentId);
+
+    const created = await GradeFeedback.create({
+      institutionId,
+      gradeId: grade._id,
+      studentId: grade.studentId,
+      text,
+      authorId: req.user!.id,
+    });
+    res.status(201).json({ id: String(created._id) });
   }),
 );
 
