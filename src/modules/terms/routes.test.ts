@@ -14,11 +14,16 @@ describe('GET /api/terms (no database needed)', () => {
     expect(res.body.error.code).toBe('UNAUTHENTICATED');
   });
 
-  it('is forbidden for a role without access to I03', async () => {
-    const res = await request(app)
-      .get('/api/terms')
-      .set('Authorization', `Bearer ${tokenFor(['secretary'])}`);
-    expect(res.status).toBe(403);
-    expect(res.body.error.code).toBe('FORBIDDEN');
-  });
+  // Every signed-in role reads the terms (the term selector in G02 and G08). A bad yearId gets to
+  // the route's own check before the database, so a 400 shows the role was let through.
+  it.each([['student'], ['parent'], ['teacher'], ['secretary']] as RoleKey[][])(
+    'lets a %s through',
+    async (role) => {
+      const res = await request(app)
+        .get('/api/terms?yearId=abc')
+        .set('Authorization', `Bearer ${tokenFor([role])}`);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('BAD_ID');
+    },
+  );
 });

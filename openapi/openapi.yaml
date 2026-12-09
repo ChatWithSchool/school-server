@@ -4170,12 +4170,16 @@ paths:
       tags:
       - הגדרות
       summary: I03 · פרטי המוסד והגדרות
-      description: 'משמש את המסכים: I03 פרטי המוסד והגדרות'
+      description: 'משמש את המסכים: I03 פרטי המוסד והגדרות, G02 גיליון ציונים של תלמיד, G08 המקצועות שלי (מורה). פתוח לקריאה לכל משתמש מחובר במוסד, לבורר המחצית'
       operationId: getterms
       x-screens:
       - I03
+      - G02
+      - G08
       x-devs:
       - B-03
+      - A-07
+      - A-08
       parameters:
       - name: yearId
         in: query
@@ -4195,8 +4199,6 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
     post:
@@ -4460,6 +4462,22 @@ components:
             roles:
               type: array
               items: *id001
+            students:
+              type: array
+              description: 'התלמידים שמקושרים למשתמש: לתלמיד הוא עצמו (Student.userId), להורה הילדים שלו (guardians.userId). לצוות מערך ריק. משמש את G02 (התלמיד בכניסה) ואת S03 (בורר הילדים)'
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  firstName:
+                    type: string
+                  lastName:
+                    type: string
+                required:
+                - id
+                - firstName
+                - lastName
         permissions:
           type: object
           additionalProperties:
@@ -6667,6 +6685,9 @@ components:
       properties:
         studentId:
           type: string
+        studentName:
+          type: string
+          description: שם התלמיד לכותרת המסך. לתלמיד ולהורה אין גישה ל-GET /students/{id}
         termId:
           type: string
           nullable: true
@@ -6677,6 +6698,9 @@ components:
             properties:
               subjectId:
                 type: string
+              subjectName:
+                type: string
+                description: שם המקצוע. השרת מצרף אותו, כי לתלמיד ולהורה אין גישה ל-GET /subjects (I06)
               average:
                 type: number
                 nullable: true
@@ -6726,12 +6750,14 @@ components:
                   - createdAt
             required:
             - subjectId
+            - subjectName
             - average
             - trend
             - grades
             - feedback
       required:
       - studentId
+      - studentName
       - termId
       - subjects
     StudentSummary:
