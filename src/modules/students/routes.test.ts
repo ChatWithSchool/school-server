@@ -26,4 +26,24 @@ describe('students (without a database)', () => {
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
+
+  it('GET /students/check-duplicate requires a token', async () => {
+    const res = await request(app).get('/api/students/check-duplicate?nationalId=000000018');
+    expect(res.status).toBe(401);
+  });
+
+  it('GET /students/check-duplicate is forbidden for a role without access', async () => {
+    const res = await request(app)
+      .get('/api/students/check-duplicate?nationalId=000000018')
+      .set('Authorization', `Bearer ${token(['parent'])}`); // תפקיד בלי גישה ל-S02
+    expect(res.status).toBe(403);
+  });
+
+  it('GET /students/check-duplicate rejects an invalid national id', async () => {
+    const res = await request(app)
+      .get('/api/students/check-duplicate?nationalId=123')
+      .set('Authorization', `Bearer ${token(['management'])}`); // תפקיד עם גישה ל-S02
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
 });

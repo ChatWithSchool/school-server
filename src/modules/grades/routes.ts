@@ -1,11 +1,13 @@
-import { Router, type Request } from 'express';
+import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
+import { Student } from '../../models/student.model';
+import { Assessment, Grade, GradeHistory } from '../../models';
+import { GradeFeedback } from '../../models/gradeFeedback.model';
 import { authorize } from '../../middleware/authorize';
 import { validateBody } from '../../middleware/validate';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { getScopedClassIds } from '../../services/scope';
-import { Grade, GradeFeedback, GradeHistory, Assessment, Student } from '../../models';
 import {
   gradesBulkSchema,
   gradeFeedbackSchema,
@@ -15,25 +17,28 @@ import {
 
 const router = Router();
 
-/**
- * The assessment, when it exists in the user's institution and (for a "scoped" teacher) belongs
- * to one of her classes. Otherwise 404, so a teacher cannot learn about other classes' assessments.
- */
-async function findAssessmentInScope(req: Request, assessmentId: unknown) {
-  const assessment = await Assessment.findOne({
-    _id: assessmentId,
-    institutionId: req.user!.institutionId,
-  })
-    .select('classId')
-    .lean();
-  if (!assessment) throw new AppError(404, 'NOT_FOUND', 'המבחן לא נמצא');
+const round2 = (n: number) => Number(n.toFixed(2));
 
-  if (req.accessLevel === 'scoped') {
-    const classIds = await getScopedClassIds(req.user!.id);
-    const allowed = classIds.some((c) => String(c) === String(assessment.classId));
-    if (!allowed) throw new AppError(404, 'NOT_FOUND', 'המבחן לא נמצא');
-  }
-  return assessment;
+type GradeEntry = {
+  gradeId: string;
+  assessmentId: string;
+  title: string;
+  type: string;
+  date: string | null;
+  score: number;
+  weight: number | null;
+};
+
+// הנחה: השוואת הציון האחרון לממוצע הקודמים. סף של 2 נקודות.
+function calculateTrend(entries: GradeEntry[]): 'up' | 'down' | 'flat' {
+  if (entries.length < 2) return 'flat';
+  const last = entries[entries.length - 1].score;
+  const previous = entries.slice(0, -1).map((e) => e.score);
+  const prevAvg = previous.reduce((a, b) => a + b, 0) / previous.length;
+  const diff = last - prevAvg;
+  if (diff > 2) return 'up';
+  if (diff < -2) return 'down';
+  return 'flat';
 }
 
 // GET /api/assessments/:id/grades
@@ -45,7 +50,19 @@ router.get(
     if (!Types.ObjectId.isValid(id)) throw new AppError(400, 'BAD_ID', 'מזהה לא תקין');
 
     const institutionId = req.user!.institutionId;
-    await findAssessmentInScope(req, id);
+
+    // the assessment must exist in the user's institution
+    const assessment = await Assessment.findOne({ _id: id, institutionId })
+      .select('classId')
+      .lean();
+    if (!assessment) throw new AppError(404, 'NOT_FOUND', 'המבחן לא נמצא');
+
+    // "scoped": a teacher sees only assessments of her own classes
+    if (req.accessLevel === 'scoped') {
+      const classIds = await getScopedClassIds(req.user!.id);
+      const allowed = classIds.some((c) => String(c) === String(assessment.classId));
+      if (!allowed) throw new AppError(404, 'NOT_FOUND', 'המבחן לא נמצא');
+    }
 
     const grades = await Grade.find({ assessmentId: id, institutionId })
       .sort({ studentId: 1 })
@@ -64,6 +81,129 @@ router.get(
   }),
 );
 
+// GET /api/students/:id/grades?term=
+router.get(
+  '/students/:id/grades',
+  authorize('G02', 'read'),
+  asyncHandler(async (req: Request, res: Response) => {
+    const { id } = req.params;
+    const termId = req.query.term;
+
+    if (!Types.ObjectId.isValid(id)) {
+      throw new AppError(400, 'BAD_ID', 'מזהה תלמיד לא תקין');
+    }
+    if (termId !== undefined && (typeof termId !== 'string' || !Types.ObjectId.isValid(termId))) {
+      throw new AppError(400, 'BAD_ID', 'מזהה תקופה לא תקין');
+    }
+
+    const institutionId = req.user!.institutionId;
+
+    const student = await Student.findOne({ _id: id, institutionId, deletedAt: null }).lean();
+    if (!student) {
+      throw new AppError(404, 'NOT_FOUND', 'התלמיד לא נמצא');
+    }
+
+    // הרשאות scoped: התלמיד עצמו, אפוטרופוס שלו, או כיתה שבטווח של המורה/המחנכת
+    if (req.accessLevel === 'scoped') {
+      const userId = req.user!.id;
+      const isSelf = String(student.userId) === userId;
+      const isGuardian = (student.guardians ?? []).some(
+        (g) => g.userId && String(g.userId) === userId,
+      );
+      let inClassScope = false;
+      if (!isSelf && !isGuardian && student.classId) {
+        const scopedClassIds = (await getScopedClassIds(userId)).map(String);
+        inClassScope = scopedClassIds.includes(String(student.classId));
+      }
+      if (!isSelf && !isGuardian && !inClassScope) {
+        throw new AppError(403, 'FORBIDDEN', 'אין הרשאה לצפות בציוני תלמיד זה');
+      }
+    }
+
+    // ציון ריק (null) מסוננים, לא מוחלפים ב-0
+    const grades = await Grade.find({ institutionId, studentId: id }).lean();
+    const graded = grades.filter((g) => typeof g.score === 'number');
+
+    const assessmentFilter: Record<string, unknown> = {
+      institutionId,
+      _id: { $in: graded.map((g) => g.assessmentId) },
+    };
+    if (termId) assessmentFilter.termId = termId;
+    const assessments = await Assessment.find(assessmentFilter).lean();
+    const assessmentById = new Map(assessments.map((a) => [String(a._id), a]));
+
+    const feedbackDocs = await GradeFeedback.find({
+      institutionId,
+      studentId: id,
+      gradeId: { $in: graded.map((g) => g._id) },
+    })
+      .sort({ createdAt: 1 })
+      .lean();
+
+    // קיבוץ לפי מקצוע
+    const bySubject = new Map<string, { entries: GradeEntry[]; gradeIds: Set<string> }>();
+    for (const g of graded) {
+      const a = assessmentById.get(String(g.assessmentId));
+      if (!a) continue; // מבחן שלא עונה לסינון התקופה
+      const key = String(a.subjectId);
+      if (!bySubject.has(key)) bySubject.set(key, { entries: [], gradeIds: new Set() });
+      const bucket = bySubject.get(key)!;
+      bucket.gradeIds.add(String(g._id));
+      bucket.entries.push({
+        gradeId: String(g._id),
+        assessmentId: String(a._id),
+        title: a.title,
+        type: a.type,
+        date: a.date ?? null,
+        score: g.score as number,
+        weight: a.weight ?? null,
+      });
+    }
+
+    const subjects = [...bySubject.entries()].map(([subjectId, { entries, gradeIds }]) => {
+      entries.sort((x, y) => (x.date ?? '').localeCompare(y.date ?? ''));
+      const average = round2(entries.reduce((s, e) => s + e.score, 0) / entries.length);
+      return {
+        subjectId,
+        average,
+        trend: calculateTrend(entries),
+        grades: entries,
+        feedback: feedbackDocs
+          .filter((f) => gradeIds.has(String(f.gradeId)))
+          .map((f) => ({
+            authorId: String(f.authorId),
+            text: f.text,
+            createdAt: f.createdAt,
+          })),
+      };
+    });
+
+    res.json({ studentId: id, termId: termId ?? null, subjects });
+  }),
+);
+
+/**
+ * The assessment a write (G01) is about. 404 when it is not in the user's institution; for a
+ * "scoped" teacher, 403 FORBIDDEN when it belongs to a class that is not hers (server B guide,
+ * step 4: writing outside your own data is 403).
+ */
+async function findAssessmentForWrite(req: Request, assessmentId: unknown) {
+  const assessment = await Assessment.findOne({
+    _id: assessmentId,
+    institutionId: req.user!.institutionId,
+  })
+    .select('classId')
+    .lean();
+  if (!assessment) throw new AppError(404, 'NOT_FOUND', 'המבחן לא נמצא');
+
+  if (req.accessLevel === 'scoped') {
+    const classIds = await getScopedClassIds(req.user!.id);
+    const allowed = classIds.some((c) => String(c) === String(assessment.classId));
+    if (!allowed) throw new AppError(403, 'FORBIDDEN', 'אין הרשאה לכתוב ציונים לכיתה זו');
+  }
+  return assessment;
+}
+
 // PUT /api/assessments/:id/grades/bulk
 // Autosave of the table: only the cells that changed are written. A change to an existing grade
 // (not null) is written to the history (G03). null clears a grade and is different from 0.
@@ -77,9 +217,10 @@ router.put(
     if (!Types.ObjectId.isValid(id)) throw new AppError(400, 'BAD_ID', 'מזהה לא תקין');
     const { items } = req.body as GradesBulk;
     const institutionId = req.user!.institutionId;
-    const assessment = await findAssessmentInScope(req, id);
+    const assessment = await findAssessmentForWrite(req, id);
 
-    // 2. every student must be an active student of the assessment's class
+    // 2. every student must be an active student of the assessment's class.
+    // 400 with a detail per cell (and not 404), so the client can mark the row.
     const studentIds = items.map((i) => i.studentId);
     const students = await Student.find({
       _id: { $in: studentIds },
@@ -100,7 +241,11 @@ router.put(
     }
 
     // 3. write only what changed; an empty cell that was never entered is not stored
-    const existing = await Grade.find({ assessmentId: id, studentId: { $in: studentIds } })
+    const existing = await Grade.find({
+      institutionId,
+      assessmentId: id,
+      studentId: { $in: studentIds },
+    })
       .select('_id studentId score')
       .lean();
     const byStudent = new Map(existing.map((g) => [String(g.studentId), g]));
@@ -114,11 +259,13 @@ router.put(
       await Grade.bulkWrite(
         changed.map((item) => ({
           updateOne: {
-            filter: { assessmentId: oid(id), studentId: oid(item.studentId) },
-            update: {
-              $set: { score: item.score, updatedBy: oid(req.user!.id) },
-              $setOnInsert: { institutionId: oid(institutionId) },
+            // institutionId is in the filter, so an upsert also stores it on a new grade
+            filter: {
+              institutionId: oid(institutionId),
+              assessmentId: oid(id),
+              studentId: oid(item.studentId),
             },
+            update: { $set: { score: item.score, updatedBy: oid(req.user!.id) } },
             upsert: true,
           },
         })),
@@ -162,7 +309,7 @@ router.post(
       .lean();
     if (!grade) throw new AppError(404, 'NOT_FOUND', 'הציון לא נמצא');
     // the grade's assessment decides whether this teacher may write feedback on it
-    await findAssessmentInScope(req, grade.assessmentId);
+    await findAssessmentForWrite(req, grade.assessmentId);
 
     const created = await GradeFeedback.create({
       institutionId,
