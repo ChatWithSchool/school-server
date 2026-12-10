@@ -1,7 +1,14 @@
 const BOM = '\uFEFF';
 
+/**
+ * Text that Excel would run as a formula (CSV injection): a name such as "=HYPERLINK(...)" is
+ * written with a leading apostrophe so it stays plain text. Numbers are written as they are.
+ */
+const FORMULA_START = /^[=+\-@\t\r]/;
+
 function escapeCell(value: string | number | undefined | null): string {
-  const text = value == null ? '' : String(value);
+  let text = value == null ? '' : String(value);
+  if (typeof value === 'string' && FORMULA_START.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
