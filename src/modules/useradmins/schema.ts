@@ -1,19 +1,10 @@
 import { z } from 'zod';
-
-const ROLES = [
-  'management',
-  'coordinator',
-  'secretary',
-  'homeroom',
-  'teacher',
-  'parent',
-  'student',
-] as const;
+import { ROLE_KEYS } from '../../permissions';
 
 /** UserUpdate in openapi.yaml: the new roles of the user. */
 export const updateUserSchema = z.object({
   roles: z
-    .array(z.enum(ROLES))
+    .array(z.enum(ROLE_KEYS))
     .min(1, 'יש לבחור לפחות תפקיד אחד')
     .max(7, 'אפשר לבחור עד 7 תפקידים')
     .refine((r) => new Set(r).size === r.length, 'תפקיד מופיע יותר מפעם אחת'),

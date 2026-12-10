@@ -51,6 +51,7 @@ describe('A04 users (without a database)', () => {
       .set('Authorization', `Bearer ${token(['management'])}`)
       .send({ roles: [] });
     expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('PATCH /users/:id rejects an invalid id', async () => {
@@ -59,6 +60,7 @@ describe('A04 users (without a database)', () => {
       .set('Authorization', `Bearer ${token(['management'])}`)
       .send(valid);
     expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_ID');
   });
 
   // POST /users/:id/deactivate (server B)
@@ -79,6 +81,7 @@ describe('A04 users (without a database)', () => {
       .post('/api/users/not-an-id/deactivate')
       .set('Authorization', `Bearer ${token(['management'])}`);
     expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_ID');
   });
 
   // the body schema

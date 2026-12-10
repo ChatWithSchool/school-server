@@ -71,7 +71,11 @@ router.patch(
       throw new AppError(409, 'CONFLICT', 'אי אפשר להוריד תפקיד לעצמך');
 
     if (losesManagement && isActiveManager(target)) {
-      const managers = await User.countDocuments({ institutionId, status: 'active', roles: 'management' });
+      const managers = await User.countDocuments({
+        institutionId,
+        status: 'active',
+        roles: 'management',
+      });
       if (managers <= 1)
         throw new AppError(409, 'CONFLICT', 'חייב להישאר לפחות מנהל פעיל אחד במוסד');
     }
@@ -97,7 +101,11 @@ router.post(
       throw new AppError(409, 'CONFLICT', 'אי אפשר להשבית את עצמך');
 
     if (isActiveManager(target)) {
-      const managers = await User.countDocuments({ institutionId, status: 'active', roles: 'management' });
+      const managers = await User.countDocuments({
+        institutionId,
+        status: 'active',
+        roles: 'management',
+      });
       if (managers <= 1)
         throw new AppError(409, 'CONFLICT', 'אי אפשר להשבית את המנהל הפעיל האחרון במוסד');
     }
