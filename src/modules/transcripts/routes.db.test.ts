@@ -9,7 +9,7 @@ import { Transcript } from './model';
 import { seed } from './seed';
 
 // Integration test: runs only when MONGODB_URI_TEST is set (a local MongoDB or the CI service).
-const uri = process.env.MONGODB_URI_TEST;
+const uri = process.env.MONGODB_URI_TEST?.replace(/\/([^/?]+)(\?|$)/, '/$1_g07$2');
 const describeDb = uri ? describe : describe.skip;
 
 describeDb('GET /api/reports/transcript/:studentId (with a database)', () => {
