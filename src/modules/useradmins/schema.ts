@@ -1,8 +1,13 @@
 import { z } from 'zod';
+import { ROLE_KEYS } from '../../permissions';
 
-export const createUseradminSchema = z.object({
-  name: z.string().trim().min(2, 'חובה שם (לפחות 2 תווים)').max(80),
+/** UserUpdate in openapi.yaml: the new roles of the user. */
+export const updateUserSchema = z.object({
+  roles: z
+    .array(z.enum(ROLE_KEYS))
+    .min(1, 'יש לבחור לפחות תפקיד אחד')
+    .max(7, 'אפשר לבחור עד 7 תפקידים')
+    .refine((r) => new Set(r).size === r.length, 'תפקיד מופיע יותר מפעם אחת'),
 });
-export const updateUseradminSchema = createUseradminSchema.partial();
 
-export type CreateUseradmin = z.infer<typeof createUseradminSchema>;
+export type UpdateUser = z.infer<typeof updateUserSchema>;
