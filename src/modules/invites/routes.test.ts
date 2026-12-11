@@ -89,3 +89,50 @@ describe('GET /api/invites (no database needed)', () => {
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 });
+
+describe('POST and DELETE /api/invites (no database needed)', () => {
+  const manager = () => `Bearer ${tokenFor(['management'])}`;
+
+  it.each([
+    ['post', '/api/invites'],
+    ['delete', '/api/invites/64b000000000000000000009'],
+  ] as const)('%s requires a token', async (method, url) => {
+    const res = await request(app)[method](url);
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('UNAUTHENTICATED');
+  });
+
+  it.each<RoleKey>(['secretary', 'teacher', 'parent'])(
+    'is forbidden for %s, on both create and cancel',
+    async (role) => {
+      const auth = `Bearer ${tokenFor([role])}`;
+      const created = await request(app)
+        .post('/api/invites')
+        .set('Authorization', auth)
+        .send({ email: 'a@school.example', role: 'teacher' });
+      const cancelled = await request(app)
+        .delete('/api/invites/64b000000000000000000009')
+        .set('Authorization', auth);
+      expect([created.status, cancelled.status]).toEqual([403, 403]);
+      expect(created.body.error.code).toBe('FORBIDDEN');
+    },
+  );
+
+  it('blocks a parent invite without a child, with 400 and an explanation', async () => {
+    const res = await request(app)
+      .post('/api/invites')
+      .set('Authorization', manager())
+      .send({ email: 'p@school.example', role: 'parent' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: [{ field: 'studentIds', message: 'הזמנת הורה דורשת קישור לילד אחד לפחות' }],
+    });
+  });
+
+  it('rejects a bad id on cancel with 400 BAD_ID', async () => {
+    const res = await request(app).delete('/api/invites/not-an-id').set('Authorization', manager());
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_ID');
+  });
+});
