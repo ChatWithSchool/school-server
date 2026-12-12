@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
-const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'מזהה לא תקין');
+// מנרמלים לאותיות קטנות: כך ההשוואה מול String(_id) ובדיקת הכפולים עובדות גם למזהה באותיות גדולות
+const objectId = z
+  .string()
+  .regex(/^[a-f\d]{24}$/i, 'מזהה לא תקין')
+  .transform((id) => id.toLowerCase());
 
 /** POST /students/bulk — לפי StudentBulkRequest בחוזה */
 export const studentBulkSchema = z
