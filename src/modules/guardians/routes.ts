@@ -4,14 +4,11 @@ import { authorize } from '../../middleware/authorize';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { AppError } from '../../utils/AppError';
 import { Student } from '../../models';
-import { getScopedClassIds } from '../../services/scope';
 
 const router = Router();
 
-const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
-
 // DELETE /api/students/{id}/guardians/{gid} (A08)
-// ההנחה: gid הוא userId של ההורה (ממתין לאישור ראש הצוות)
+// gid הוא ה-userId של ההורה (אושר על ידי ראש הצוות)
 // GET /api/students/{id} לא כאן: הוא שייך למסך S03 (PR #32)
 router.delete(
   '/students/:id/guardians/:gid',
@@ -21,8 +18,8 @@ router.delete(
     const gid = String(req.params.gid);
 
     // 400: מזהה לא תקין (החוזה מגדיר 400 ל-DELETE)
-    if (!OBJECT_ID_RE.test(id) || !OBJECT_ID_RE.test(gid)) {
-      throw new AppError(400, 'BAD_ID', 'Invalid id');
+    if (!Types.ObjectId.isValid(id) || !Types.ObjectId.isValid(gid)) {
+      throw new AppError(400, 'BAD_ID', 'מזהה לא תקין');
     }
 
     // 404: תלמיד לא קיים, או ממוסד אחר (הסינון לפי institutionId)
@@ -33,16 +30,11 @@ router.delete(
     }).lean();
 
     if (!student) {
-      throw new AppError(404, 'NOT_FOUND', 'Student not found');
+      throw new AppError(404, 'NOT_FOUND', 'התלמיד לא נמצא');
     }
 
-    // 403: משתמש עם גישה מוגבלת (scoped) לכיתות שלו בלבד
-    if (req.accessLevel === 'scoped') {
-      const allowed = (await getScopedClassIds(req.user!.id)).map(String);
-      if (!student.classId || !allowed.includes(String(student.classId))) {
-        throw new AppError(403, 'FORBIDDEN', 'No access to this student');
-      }
-    }
+    // הערה: אין כאן בדיקת scoped. ל-A08 יש גישה רק להנהלה ולמזכירות,
+    // ושתיהן ברמת full (src/permissions/matrix.json)
 
     // מוחקים את ההורה מהמערך. matchedCount 0 = ההורה לא מקושר לתלמיד
     const guardianUserId = new Types.ObjectId(gid);
@@ -52,7 +44,7 @@ router.delete(
     );
 
     if (result.matchedCount === 0) {
-      throw new AppError(404, 'NOT_FOUND', 'Guardian not found');
+      throw new AppError(404, 'NOT_FOUND', 'ההורה לא מקושר לתלמיד');
     }
 
     res.status(204).send(); // לפי החוזה: 204 בלי body
