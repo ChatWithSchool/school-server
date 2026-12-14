@@ -1,14 +1,15 @@
 import { Router } from 'express';
+import { Types } from 'mongoose';
 import { authorize } from '../../middleware/authorize';
+import { validateBody } from '../../middleware/validate';
 import { Lesson, SchoolEvent, StaffProfile, User } from '../../models';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { toDateOnly, weekday } from '../../utils/dateOnly';
+import { getActiveYearId } from '../../utils/s04';
 import { LessonSubstitution } from './model';
-import { Types } from 'mongoose';
-import { validateBody } from '../../middleware/validate';
-import { getScopedClassIds } from '../../services/scope';
 import { assignSubstituteSchema, type AssignSubstituteBody } from './schema';
+
 /**
  * Routes of the substitutions module. It is shared by T06 (my day) and T03 (substitute teacher):
  * each screen adds its own routes here and imports the model from './model'.
@@ -185,12 +186,13 @@ router.get(
 /** True when the teacher has a lesson in this slot, or already substitutes in it on this date. */
 async function isBusy(
   institutionId: string,
+  yearId: Types.ObjectId,
   teacherId: string,
   date: string,
   dayOfWeek: number,
   period: number,
 ): Promise<boolean> {
-  if (await Lesson.exists({ institutionId, teacherId, dayOfWeek, period })) return true;
+  if (await Lesson.exists({ institutionId, yearId, teacherId, dayOfWeek, period })) return true;
 
   const substitutions = await LessonSubstitution.find({
     institutionId,
@@ -204,6 +206,7 @@ async function isBusy(
   const clash = await Lesson.exists({
     _id: { $in: substitutions.map((s) => s.lessonId) },
     institutionId,
+    yearId,
     period,
   });
   return Boolean(clash);
@@ -223,17 +226,14 @@ router.post(
     const institutionId = req.user!.institutionId;
     const { date, substituteTeacherId } = req.body as AssignSubstituteBody;
 
-    const lesson = await Lesson.findOne({ _id: id, institutionId })
-      .select('classId teacherId dayOfWeek period')
-      .lean();
+    // only a lesson of the active academic year can get a substitute
+    const yearId = await getActiveYearId(institutionId);
+    const lesson = yearId
+      ? await Lesson.findOne({ _id: id, institutionId, yearId })
+          .select('classId teacherId yearId dayOfWeek period')
+          .lean()
+      : null;
     if (!lesson) throw new AppError(404, 'NOT_FOUND', 'השיעור לא נמצא');
-
-    if (req.accessLevel === 'scoped') {
-      const mine = await getScopedClassIds(req.user!.id);
-      if (!mine.some((c) => String(c) === String(lesson.classId))) {
-        throw new AppError(403, 'FORBIDDEN', 'אין הרשאה לשבץ ממלא מקום לכיתה זו');
-      }
-    }
 
     if (weekday(date) !== lesson.dayOfWeek) {
       throw new AppError(400, 'VALIDATION_ERROR', 'התאריך אינו תואם ליום של השיעור');
@@ -249,8 +249,17 @@ router.post(
     ]);
     if (!teacher || !profile) throw new AppError(404, 'NOT_FOUND', 'ממלא המקום לא נמצא');
 
-    if (await isBusy(institutionId, substituteTeacherId, date, lesson.dayOfWeek, lesson.period)) {
-      throw new AppError(409, 'TEACHER_BUSY', 'למורה שנבחר יש שיעור באותה שעה');
+    if (
+      await isBusy(
+        institutionId,
+        lesson.yearId,
+        substituteTeacherId,
+        date,
+        lesson.dayOfWeek,
+        lesson.period,
+      )
+    ) {
+      throw new AppError(409, 'DUPLICATE', 'לשיעור כבר שובץ ממלא מקום בתאריך זה');
     }
 
     try {
