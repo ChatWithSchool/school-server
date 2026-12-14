@@ -259,7 +259,7 @@ router.post(
         lesson.period,
       )
     ) {
-      throw new AppError(409, 'DUPLICATE', 'לשיעור כבר שובץ ממלא מקום בתאריך זה');
+            throw new AppError(409, 'CONFLICT', 'למורה שנבחר יש שיעור באותה שעה');
     }
 
     try {
@@ -283,7 +283,7 @@ router.post(
     } catch (e) {
       // the unique index (lesson + date) also covers two requests arriving at once
       if ((e as { code?: number }).code === 11000) {
-        throw new AppError(409, 'ALREADY_SUBSTITUTED', 'לשיעור כבר שובץ ממלא מקום בתאריך זה');
+                throw new AppError(409, 'DUPLICATE', 'לשיעור כבר שובץ ממלא מקום בתאריך זה');
       }
       throw e;
     }
