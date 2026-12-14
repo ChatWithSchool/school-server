@@ -1,4 +1,3 @@
-$test = @'
 import request from 'supertest';
 import { createApp } from '../../app';
 import { signToken } from '../../middleware/auth';
@@ -100,5 +99,3 @@ describe('PUT /api/institutions/:id (no database needed)', () => {
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 });
-'@
-[System.IO.File]:: WriteAllText((Join - Path(Get - Location) 'src\modules\institution-settings\routes.test.ts'), $test, (New - Object System.Text.UTF8Encoding $false))

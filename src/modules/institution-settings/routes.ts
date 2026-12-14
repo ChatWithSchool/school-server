@@ -1,4 +1,3 @@
-$code = @'
 import { Router } from 'express';
 import { Types } from 'mongoose';
 import { authorize } from '../../middleware/authorize';
@@ -117,5 +116,3 @@ router.put(
 );
 
 export default router;
-'@
-[System.IO.File]:: WriteAllText((Join - Path(Get - Location) 'src\modules\institution-settings\routes.ts'), $code, (New - Object System.Text.UTF8Encoding $false))
