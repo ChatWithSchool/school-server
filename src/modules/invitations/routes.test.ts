@@ -46,3 +46,32 @@ describe('GET /api/invites/:token (no database needed)', () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe('POST /api/invites/:token/accept (no database needed)', () => {
+  const url = '/api/invites/some-token/accept';
+
+  it('blocks a weak password with 400 and an explanation, without sign-in', async () => {
+    const res = await request(app)
+      .post(url)
+      .send({ firstName: 'דנה', lastName: 'כהן', password: 'abcdefgh' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res.body.error.details).toEqual([
+      { field: 'password', message: 'הסיסמה צריכה להכיל לפחות ספרה אחת' },
+    ]);
+  });
+
+  it('rejects a request with no body', async () => {
+    const res = await request(app).post(url);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('rejects a token that is too long', async () => {
+    const res = await request(app)
+      .post(`/api/invites/${'a'.repeat(300)}/accept`)
+      .send({ firstName: 'דנה', lastName: 'כהן', password: 'Secret123' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
