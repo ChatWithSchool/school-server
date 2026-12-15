@@ -1886,7 +1886,7 @@ paths:
       tags:
       - הגדרות
       summary: A07 · הזמנת משתמשים והזמנות ממתינות
-      description: 'משמש את המסכים: A07 הזמנת משתמשים והזמנות ממתינות'
+      description: 'משמש את המסכים: A07 הזמנת משתמשים והזמנות ממתינות. מבטל הזמנה ממתינה. הזמנה שכבר נוצלה (accepted) מחזירה 409 CONFLICT. הזמנה שכבר בוטלה או פגה מחזירה 204, כי הקישור שלה כבר לא עובד'
       operationId: deleteinvitesId
       x-screens:
       - A07
@@ -1911,6 +1911,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /invites/{id}/resend:
     post:
       tags:
