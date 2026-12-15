@@ -63,3 +63,43 @@ describe('groups (without a database)', () => {
     expect([400, 403]).toContain(res.status);
   });
 });
+
+describe('PUT /groups/:id/members (without a database)', () => {
+  const url = '/api/groups/64b0000000000000000000c3/members';
+  const validBody = { studentIds: ['64b0000000000000000000a1'] };
+
+  it('requires a token', async () => {
+    const res = await request(app).put(url).send(validBody);
+    expect(res.status).toBe(401);
+  });
+  it('rejects homeroom (read-only) writes', async () => {
+    const res = await request(app)
+      .put(url)
+      .set('Authorization', `Bearer ${token(['homeroom'])}`)
+      .send(validBody);
+    expect(res.status).toBe(403);
+  });
+  it('rejects parent access', async () => {
+    const res = await request(app)
+      .put(url)
+      .set('Authorization', `Bearer ${token(['parent'])}`)
+      .send(validBody);
+    expect(res.status).toBe(403);
+  });
+  it('rejects an invalid body with VALIDATION_ERROR', async () => {
+    const res = await request(app)
+      .put(url)
+      .set('Authorization', `Bearer ${token(['management'])}`)
+      .send({ studentIds: ['bad'] });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+  it('rejects a malformed group ID with BAD_ID', async () => {
+    const res = await request(app)
+      .put('/api/groups/abc/members')
+      .set('Authorization', `Bearer ${token(['management'])}`)
+      .send(validBody);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_ID');
+  });
+});

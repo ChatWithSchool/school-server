@@ -12,8 +12,9 @@ import { escapeRegex, getActiveYearId } from '../../utils/s04';
 import {
   createGroupSchema,
   groupListQuerySchema,
-  updateGroupSchema,
+  setGroupMembersSchema,
   type CreateGroup,
+  type SetGroupMembers,
 } from './schema';
 
 const router = Router();
@@ -149,34 +150,50 @@ router.post(
   }),
 );
 
-// PUT /api/groups/:id
+// PUT /api/groups/:id/members — מחליף את רשימת החברים ברשימה שנשלחה
 router.put(
-  '/groups/:id',
+  '/groups/:id/members',
   authorize('S04', 'write'),
-  validateBody(updateGroupSchema),
+  validateBody(setGroupMembersSchema),
   asyncHandler(async (req, res) => {
+    const institutionId = req.user!.institutionId;
+    const { studentIds } = req.body as SetGroupMembers;
     if (!Types.ObjectId.isValid(req.params.id)) throw new AppError(400, 'BAD_ID', 'מזהה לא תקין');
-    const updated = await Group.findOneAndUpdate(
-      { _id: req.params.id, institutionId: req.user!.institutionId },
-      { $set: req.body },
-      { new: true },
-    );
-    if (!updated) throw new AppError(404, 'NOT_FOUND', 'הרשומה לא נמצאה');
-    res.status(204).end();
-  }),
-);
 
-// DELETE /api/groups/:id
-router.delete(
-  '/groups/:id',
-  authorize('S04', 'write'),
-  asyncHandler(async (req, res) => {
-    if (!Types.ObjectId.isValid(req.params.id)) throw new AppError(400, 'BAD_ID', 'מזהה לא תקין');
-    const removed = await Group.findOneAndDelete({
-      _id: req.params.id,
-      institutionId: req.user!.institutionId,
+    const group = await Group.findOne({ _id: req.params.id, institutionId }).select('_id').lean();
+    if (!group) throw new AppError(404, 'NOT_FOUND', 'הקבוצה לא נמצאה');
+
+    // כל התלמידים חייבים להיות של המוסד, ולא מחוקים
+    const found = await Student.countDocuments({
+      _id: { $in: studentIds },
+      institutionId,
+      deletedAt: null,
     });
-    if (!removed) throw new AppError(404, 'NOT_FOUND', 'הרשומה לא נמצאה');
+    if (found !== studentIds.length) throw new AppError(404, 'NOT_FOUND', 'תלמיד לא נמצא');
+
+    // מסירים את מי שלא ברשימה, ומוסיפים את מי שחסר (בלי לגעת בקיימים)
+    await GroupMember.deleteMany({
+      institutionId,
+      groupId: group._id,
+      studentId: { $nin: studentIds },
+    });
+    if (studentIds.length > 0) {
+      await GroupMember.bulkWrite(
+        studentIds.map((studentId) => ({
+          updateOne: {
+            filter: { groupId: group._id, studentId: new Types.ObjectId(studentId) },
+            update: {
+              $setOnInsert: {
+                institutionId: new Types.ObjectId(institutionId),
+                groupId: group._id,
+                studentId: new Types.ObjectId(studentId),
+              },
+            },
+            upsert: true,
+          },
+        })),
+      );
+    }
     res.status(204).end();
   }),
 );
