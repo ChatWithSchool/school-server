@@ -5,7 +5,7 @@ import { createApp } from '../../app';
 import { connectDb, disconnectDb } from '../../db/connect';
 import { Institution, Invite, User } from '../../models';
 import type { RoleKey } from '../../permissions';
-import { hashToken } from './routes';
+import { hashToken } from '../../utils/inviteToken';
 
 // Integration test: runs only when MONGODB_URI_TEST is set (a local MongoDB or the CI service).
 const base = process.env.MONGODB_URI_TEST;

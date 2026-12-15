@@ -8,6 +8,7 @@ import { validateBody } from '../../middleware/validate';
 import { Institution, Invite, SchoolClass, Student, User } from '../../models';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
+import { hashToken } from '../../utils/inviteToken';
 import { paginationSchema, toPage } from '../../utils/pagination';
 import { createInviteSchema, type CreateInvite } from './schema';
 
@@ -182,7 +183,7 @@ router.post(
       classIds: body.classIds,
       studentIds: body.studentIds,
       message: body.message,
-      tokenHash: crypto.createHash('sha256').update(token).digest('hex'),
+      tokenHash: hashToken(token),
       status: 'pending',
       invitedBy: req.user!.id,
       expiresAt: new Date(now.getTime() + INVITE_EXPIRY_DAYS * DAY),

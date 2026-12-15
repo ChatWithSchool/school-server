@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { signToken } from '../../middleware/auth';
@@ -7,6 +6,7 @@ import { Institution, Invite, User } from '../../models';
 import { landingFor, type RoleKey } from '../../permissions';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
+import { hashToken } from '../../utils/inviteToken';
 import { acceptInviteSchema, type AcceptInvite } from './schema';
 
 /**
@@ -37,9 +37,6 @@ export function previewStatus(
   if (invite.status === 'pending' && invite.expiresAt > now) return 'valid';
   return 'expired';
 }
-
-export const hashToken = (token: string): string =>
-  crypto.createHash('sha256').update(token).digest('hex');
 
 function checkToken(token: string | undefined): string {
   if (!token || token.length > MAX_TOKEN_LENGTH) {
@@ -87,6 +84,8 @@ publicRouter.get(
 
 // POST /api/invites/:token/accept  (A02 · יצירת חשבון מהזמנה)
 // גוף הבקשה: AcceptInviteRequest. התשובה: LoginResponse, כלומר המשתמשת מחוברת מיד.
+// בכוונה (v1-lite): ה-classIds וה-studentIds של ההזמנה לא מוחלים כאן על החשבון החדש.
+// הם נשארים שמורים בהזמנה. קישור הורה אוטומטי נדחה, והקישור לילדים נעשה במסך A08.
 publicRouter.post(
   '/invites/:token/accept',
   validateBody(acceptInviteSchema),

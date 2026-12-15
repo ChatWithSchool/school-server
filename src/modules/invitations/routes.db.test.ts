@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createApp } from '../../app';
 import { connectDb, disconnectDb } from '../../db/connect';
 import { Institution, Invite } from '../../models';
-import { hashToken } from './routes';
+import { hashToken } from '../../utils/inviteToken';
 
 // Integration test: runs only when MONGODB_URI_TEST is set (a local MongoDB or the CI service).
 const base = process.env.MONGODB_URI_TEST;

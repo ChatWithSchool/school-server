@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { createApp } from '../../app';
-import { hashToken, previewStatus } from './routes';
+import { previewStatus } from './routes';
 
 const app = createApp();
 const NOW = new Date('2026-11-24T08:00:00Z');
@@ -23,14 +23,6 @@ describe('previewStatus', () => {
 
   it('is used once the invite was accepted, even before its date', () => {
     expect(previewStatus({ status: 'accepted', expiresAt: LATER }, NOW)).toBe('used');
-  });
-});
-
-describe('hashToken', () => {
-  it('hashes the same way the seed stores tokens (sha256 hex)', () => {
-    expect(hashToken('abc')).toBe(
-      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
-    );
   });
 });
 
