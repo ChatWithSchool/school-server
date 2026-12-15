@@ -2410,6 +2410,13 @@ paths:
       - G08
       x-devs:
       - A-08
+      parameters:
+      - name: termId
+        in: query
+        required: false
+        description: 'מחצית מ-GET /terms. כשנשלחת, openAssessments ו-studentsWithoutGrade נספרים רק על מבחנים של המחצית הזו: מבחן עם termId שלה, או מבחן בלי termId שהתאריך שלו בין startDate ל-endDate שלה. בלעדיה נספרים כל המבחנים של השנה הפעילה, כמו היום (G03 ו-G04 קוראים בלי termId). הכרטיסים עצמם, כלומר צמדי הכיתה והמקצוע, זהים בשני המקרים, כי שיבוץ ההוראה הוא לשנה. מחצית שלא קיימת במוסד: 404'
+        schema:
+          type: string
       security:
       - bearerAuth: []
       responses:
@@ -6353,15 +6360,23 @@ components:
       properties:
         classId:
           type: string
+        className:
+          type: string
+          description: שם הכיתה. השרת מצרף אותו, כי למורה אין גישה ל-GET /classes (S04)
         subjectId:
           type: string
+        subjectName:
+          type: string
+          description: שם המקצוע. השרת מצרף אותו, כי למורה אין גישה ל-GET /subjects (I06)
         openAssessments:
           type: integer
         studentsWithoutGrade:
           type: integer
       required:
       - classId
+      - className
       - subjectId
+      - subjectName
       - openAssessments
       - studentsWithoutGrade
     MyDay:
