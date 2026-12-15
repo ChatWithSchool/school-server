@@ -4165,6 +4165,29 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /teachers:
+    get:
+      tags:
+      - צוות
+      summary: I06 · T02 · רשימת מורים לבחירה
+      description: 'משמש את המסכים: I06 מקצועות ושיוכי הוראה, T02 עריכת מערכת שעות. רשימה מצומצמת של המורים במוסד (מזהה ושם בלבד) לבורר המורה. פתוח לכל מי שיש לו גישה ל-I06 או ל-T02, בלי תלות בהרשאת I04. כולל משתמשים בתפקיד teacher או homeroom בסטטוס active או invited, ממוין לפי שם משפחה ושם פרטי'
+      operationId: getteachers
+      x-screens:
+      - I06
+      - T02
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: הצלחה
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherOptionList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /terms:
     get:
       tags:
@@ -5900,6 +5923,28 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/GradeLevel'
+      required:
+      - items
+    TeacherOption:
+      type: object
+      properties:
+        id:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+      required:
+      - id
+      - firstName
+      - lastName
+    TeacherOptionList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeacherOption'
       required:
       - items
     TermList:
