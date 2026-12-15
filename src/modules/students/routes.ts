@@ -9,6 +9,11 @@ import { parsePagination, toPage } from '../../utils/pagination';
 import { SchoolClass, Student } from '../../models';
 import { getScopedClassIds } from '../../services/scope';
 import { studentInputSchema, type StudentInput } from './schema';
+import {
+  buildStudentUpdate,
+  findUnknownGuardianUserIds,
+  removeGuardianUserIds,
+} from './studentUpdate';
 
 const router = Router();
 
@@ -20,7 +25,8 @@ router.get(
   '/students/check-duplicate',
   authorize('S02', 'read'),
   asyncHandler(async (req, res) => {
-    const nationalId = typeof req.query.nationalId === 'string' ? req.query.nationalId.trim() : '';
+    const nationalId =
+      typeof req.query.nationalId === 'string' ? req.query.nationalId.trim() : '';
 
     if (!isValidIsraeliId(nationalId)) {
       throw new AppError(400, 'VALIDATION_ERROR', 'תעודת זהות לא תקינה');
@@ -142,14 +148,6 @@ function isDuplicateKeyError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: number }).code === 11000;
 }
 
-// גוף הבקשה -> שדות המודל (תאריך הלידה נשמר כ-Date)
-function toStudentFields(body: StudentInput) {
-  return {
-    ...body,
-    birthDate: body.birthDate ? new Date(body.birthDate) : undefined,
-  };
-}
-
 // POST /api/students
 router.post(
   '/students',
@@ -163,8 +161,14 @@ router.post(
     await ensureUniqueNationalId(body.nationalId, institutionId);
 
     try {
-      // institutionId תמיד מהטוקן, אף פעם לא מהגוף
-      const created = await Student.create({ ...toStudentFields(body), institutionId });
+      // institutionId תמיד מהטוקן, אף פעם לא מהגוף.
+      // userId של הורים לא נשמר מכאן: הקישור להורה נעשה ב-A08.
+      const created = await Student.create({
+        ...body,
+        guardians: removeGuardianUserIds(body.guardians),
+        birthDate: body.birthDate ? new Date(body.birthDate) : undefined,
+        institutionId,
+      });
       res.status(201).json({ id: String(created._id) });
     } catch (err) {
       if (isDuplicateKeyError(err)) {
@@ -187,17 +191,36 @@ router.put(
 
     const body = req.body as StudentInput;
     const institutionId = req.user!.institutionId;
+    // תלמיד של מוסד אחר, או שנמחק (מחיקה רכה), "לא נמצא"
+    const studentFilter = { _id: id, institutionId, deletedAt: null };
 
+    // 1. התלמיד הקיים, כדי לבדוק את ההורים שכבר מקושרים אליו
+    const existing = await Student.findOne(studentFilter).select('guardians').lean();
+    if (!existing) throw new AppError(404, 'NOT_FOUND', 'התלמיד לא נמצא');
+
+    // 2. userId מותר רק להורה שכבר מקושר לתלמיד הזה (קישור חדש נעשה ב-A08)
+    const unknownIndexes = findUnknownGuardianUserIds(body.guardians, existing.guardians ?? []);
+    if (unknownIndexes.length > 0) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'אי אפשר לקשר הורה מהטופס. הקישור נעשה במסך קישור הורה',
+        unknownIndexes.map((index) => ({
+          field: `guardians.${index}.userId`,
+          message: 'ההורה לא מקושר לתלמיד הזה',
+        })),
+      );
+    }
+
+    // 3. כיתה במוסד, ות"ז יחידה
     await ensureClassInInstitution(body.classId, institutionId);
     await ensureUniqueNationalId(body.nationalId, institutionId, id);
 
+    // 4. העדכון: $set לשדות עם ערך, $unset לשדות רשות שלא נשלחו
     try {
-      // institutionId בסינון: תלמיד של מוסד אחר "לא נמצא". תלמיד שנמחק (מחיקה רכה) לא מתעדכן
-      const updated = await Student.findOneAndUpdate(
-        { _id: id, institutionId, deletedAt: null },
-        { $set: toStudentFields(body) },
-        { new: true },
-      );
+      const updated = await Student.findOneAndUpdate(studentFilter, buildStudentUpdate(body), {
+        new: true,
+      });
       if (!updated) throw new AppError(404, 'NOT_FOUND', 'התלמיד לא נמצא');
     } catch (err) {
       if (isDuplicateKeyError(err)) {
