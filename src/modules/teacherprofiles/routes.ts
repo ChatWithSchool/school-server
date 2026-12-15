@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { Types } from 'mongoose';
-import { AcademicYear, Lesson, StaffProfile, TeachingAssignment, User } from '../../models';
+import { AcademicYear, Institution, Lesson, StaffProfile, TeachingAssignment, User } from '../../models';
 import { authorize } from '../../middleware/authorize';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
@@ -40,14 +40,20 @@ router.get(
     // a user without a staff profile (a parent, a student) is not a staff member
     if (!user || !profile) throw new AppError(404, 'NOT_FOUND', 'איש הצוות לא נמצא');
 
-    // the classes and subjects of the active school year, as assigned in I06
-    const years = await AcademicYear.find({ institutionId, status: 'active' }).select('_id').lean();
-    const yearFilter = { institutionId, teacherId: userId, yearId: { $in: years.map((y) => y._id) } };
+    // the classes and subjects of the active school year, as assigned in I06. The year is found
+    // as in schedule (T04) and GET /lessons (T02): Institution.activeYearId first, then status.
+    const institution = await Institution.findById(institutionId).select('activeYearId').lean();
+    const yearId =
+      institution?.activeYearId ??
+      (await AcademicYear.findOne({ institutionId, status: 'active' }).select('_id').lean())?._id;
+    const yearFilter = { institutionId, teacherId: userId, yearId };
 
-    const [assignments, lessons] = await Promise.all([
-      TeachingAssignment.find(yearFilter).lean(),
-      Lesson.find(yearFilter).select('classId subjectId').lean(),
-    ]);
+    const [assignments, lessons] = yearId
+      ? await Promise.all([
+          TeachingAssignment.find(yearFilter).lean(),
+          Lesson.find(yearFilter).select('classId subjectId').lean(),
+        ])
+      : [[], []];
 
     // hours per week = the number of weekly lessons of this teacher in that class and subject
     const key = (classId: unknown, subjectId: unknown) => `${String(classId)}:${String(subjectId)}`;
