@@ -52,9 +52,12 @@ router.post(
     if (body.effectiveDate < toDateOnly(year.startDate)) {
       throw fieldError('effectiveDate', 'תאריך התחולה לא יכול להיות לפני תחילת השנה');
     }
+    // version 1 has no scheduled transfer: the student moves now, so the date cannot be in the future
+    if (body.effectiveDate > toDateOnly(new Date())) {
+      throw fieldError('effectiveDate', 'תאריך התחולה לא יכול להיות אחרי היום');
+    }
 
     // The old classId in the filter: of two transfers sent together, only one succeeds.
-    // Version 1 moves the student now, also when effectiveDate is in the future.
     const moved = await Student.updateOne(
       { _id: id, institutionId, deletedAt: null, classId: student.classId },
       { $set: { classId: to._id } },

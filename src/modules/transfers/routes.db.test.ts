@@ -88,6 +88,17 @@ describeDb('POST /students/:id/transfer (with a database)', () => {
     expect(await ClassTransfer.countDocuments()).toBe(0);
   });
 
+  it('accepts today, and rejects a date after today', async () => {
+    const today = toDateOnly(new Date());
+    const late = await transfer({ toClassId: classIds['ז2'], effectiveDate: addDays(today, 1) });
+    expect(late.status).toBe(400);
+    expect(late.body.error.code).toBe('VALIDATION_ERROR');
+    expect(late.body.error.details[0].field).toBe('effectiveDate');
+    expect(await currentClass()).toBe(classIds['ז1']);
+    expect((await transfer({ toClassId: classIds['ז2'], effectiveDate: today })).status).toBe(204);
+    expect(await currentClass()).toBe(classIds['ז2']);
+  });
+
   it('returns 404 for a student or a class that is not in the institution', async () => {
     const unknown = '64b0000000000000000000aa';
     const body = { toClassId: classIds['ז2'], effectiveDate: firstDay };
