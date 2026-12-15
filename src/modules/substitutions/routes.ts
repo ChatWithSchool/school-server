@@ -45,7 +45,11 @@ router.get(
 
     // only lessons of the active academic year
     const yearId = await getActiveYearId(institutionId);
-    if (!yearId) throw new AppError(404, 'NOT_FOUND', 'לא נמצאה שנת לימודים פעילה');
+    // no active year yet: nothing to teach today, the same as /schedule/template
+    if (!yearId) {
+      res.json({ date, isDayOff: false, dayOffTitle: null, lessons: [] });
+      return;
+    }
 
     // today's substitutions (one lesson has at most one substitute per day)
     const subs = await LessonSubstitution.find({ institutionId, date }).lean();
@@ -80,6 +84,7 @@ router.get(
     let classesOff = new Set<string>();
     if (gradesOff.length > 0) {
       const off = await SchoolClass.find({
+        institutionId,
         _id: { $in: lessons.map((l) => l.classId) },
         grade: { $in: gradesOff },
       })
@@ -297,7 +302,7 @@ router.post(
         lesson.period,
       )
     ) {
-            throw new AppError(409, 'CONFLICT', 'למורה שנבחר יש שיעור באותה שעה');
+      throw new AppError(409, 'CONFLICT', 'למורה שנבחר יש שיעור באותה שעה');
     }
 
     try {
@@ -321,7 +326,7 @@ router.post(
     } catch (e) {
       // the unique index (lesson + date) also covers two requests arriving at once
       if ((e as { code?: number }).code === 11000) {
-                throw new AppError(409, 'DUPLICATE', 'לשיעור כבר שובץ ממלא מקום בתאריך זה');
+        throw new AppError(409, 'DUPLICATE', 'לשיעור כבר שובץ ממלא מקום בתאריך זה');
       }
       throw e;
     }
