@@ -6372,6 +6372,9 @@ components:
           type: integer
         studentsWithoutGrade:
           type: integer
+        studentCount:
+          type: integer
+          description: מספר התלמידים הפעילים בכיתה (status active). G04 מציג לפיו כמה ציונים הוזנו מתוך כמה, למשל 28/30
       required:
       - classId
       - className
@@ -6379,6 +6382,7 @@ components:
       - subjectName
       - openAssessments
       - studentsWithoutGrade
+      - studentCount
     MyDay:
       type: object
       properties:
