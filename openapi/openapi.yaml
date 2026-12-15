@@ -6807,12 +6807,16 @@ components:
                       type: string
                     authorId:
                       type: string
+                    authorName:
+                      type: string
+                      description: שם כותב המשוב (שם פרטי ושם משפחה). השרת מצרף אותו, כי לתלמיד ולהורה אין גישה ל-GET /users (A04)
                     createdAt:
                       type: string
                       format: date-time
                   required:
                   - text
                   - authorId
+                  - authorName
                   - createdAt
             required:
             - subjectId
