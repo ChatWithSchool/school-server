@@ -30,7 +30,7 @@ router.post(
     if (!student) throw new AppError(404, 'NOT_FOUND', 'התלמיד לא נמצא');
     if (!student.classId) throw fieldError('toClassId', 'התלמיד עוד לא משובץ לכיתה');
 
-    // only a class of the active year: a student does not move to a class of a past year
+    // Only a class of the active year: a student does not move to a class of a past year.
     const institution = await Institution.findById(institutionId).select('activeYearId').lean();
     const [from, to, year] = await Promise.all([
       SchoolClass.findOne({ _id: student.classId, institutionId }).lean(),
@@ -52,7 +52,7 @@ router.post(
     if (body.effectiveDate < toDateOnly(year.startDate)) {
       throw fieldError('effectiveDate', 'תאריך התחולה לא יכול להיות לפני תחילת השנה');
     }
-    // version 1 has no scheduled transfer: the student moves now, so the date cannot be in the future
+    // Version 1 has no scheduled transfer: the student moves now, so the date cannot be in the future.
     if (body.effectiveDate > toDateOnly(new Date())) {
       throw fieldError('effectiveDate', 'תאריך התחולה לא יכול להיות אחרי היום');
     }
@@ -76,7 +76,7 @@ router.post(
         transferredBy: req.user!.id,
       });
     } catch (err) {
-      // no move without a history record: put the student back
+      // No move without a history record: put the student back.
       await Student.updateOne(
         { _id: id, institutionId, classId: to._id },
         { $set: { classId: student.classId } },
