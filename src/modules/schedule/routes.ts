@@ -54,10 +54,19 @@ router.get(
     );
     const roomName = new Map(rooms.map((item) => [String(item._id), item.name]));
 
-    const rows = lessons.map((lesson) => [
+    // a stable order: day, period, then class name, so the same schedule always gives the same file
+    const ordered = lessons
+      .map((lesson) => ({ lesson, className: className.get(String(lesson.classId)) ?? '' }))
+      .sort(
+        (a, b) =>
+          a.lesson.dayOfWeek - b.lesson.dayOfWeek ||
+          a.lesson.period - b.lesson.period ||
+          a.className.localeCompare(b.className, 'he'),
+      );
+    const rows = ordered.map(({ lesson, className: name }) => [
       DAYS[lesson.dayOfWeek] ?? lesson.dayOfWeek,
       lesson.period,
-      className.get(String(lesson.classId)),
+      name,
       subjectName.get(String(lesson.subjectId)),
       teacherName.get(String(lesson.teacherId)),
       lesson.roomId ? roomName.get(String(lesson.roomId)) : '',
