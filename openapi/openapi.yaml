@@ -4270,7 +4270,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: המחזור חופף למחזור הערכה קיים
+          description: המחזור חופף למחזור הערכה קיים, כולל יום גבול משותף (CONFLICT), או שכבר יש מחזור בשם הזה באותה שנה (DUPLICATE)
           content:
             application/json:
               schema:
