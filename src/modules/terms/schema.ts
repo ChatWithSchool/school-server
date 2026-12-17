@@ -1,4 +1,3 @@
-
 import { z } from 'zod';
 import { DATE_ONLY } from '../../utils/dateOnly';
 
@@ -21,11 +20,7 @@ const dateOnly = (label: string) =>
 // בדיקת חפיפה בין מחזורים דורשת את מסד הנתונים, ולכן היא נעשית ב-routes.ts.
 export const createTermSchema = z
   .object({
-    name: z
-      .string()
-      .trim()
-      .min(2, 'חובה שם (לפחות 2 תווים)')
-      .max(60, 'השם ארוך מדי (עד 60 תווים)'),
+    name: z.string().trim().min(2, 'חובה שם (לפחות 2 תווים)').max(60, 'השם ארוך מדי (עד 60 תווים)'),
     startDate: dateOnly('תאריך ההתחלה'),
     endDate: dateOnly('תאריך הסיום'),
   })
