@@ -1,4 +1,4 @@
-import { createNoteSchema } from './schema';
+import { createNoteSchema, tagSchema } from './schema';
 
 describe('createNoteSchema', () => {
   it('accepts a valid note and fills the defaults', () => {
@@ -24,5 +24,17 @@ describe('createNoteSchema', () => {
     expect(createNoteSchema.safeParse({ type: 'other', text: 'x', severity: 'huge' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('tagSchema', () => {
+  it('accepts a tag and trims it', () => {
+    expect(tagSchema.parse({ tag: '  מעקב ' }).tag).toBe('מעקב');
+  });
+  it('rejects a missing, empty or too long tag', () => {
+    expect(tagSchema.safeParse({}).success).toBe(false);
+    expect(tagSchema.safeParse({ tag: '   ' }).success).toBe(false);
+    expect(tagSchema.safeParse({ tag: 'א'.repeat(31) }).success).toBe(false);
+    expect(tagSchema.safeParse({ tag: 'א'.repeat(30) }).success).toBe(true);
   });
 });

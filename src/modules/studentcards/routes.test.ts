@@ -16,8 +16,10 @@ describe('student card and notes endpoints (without a database)', () => {
     ['GET', `/api/students/${ID}/tags`],
     ['GET', `/api/students/${ID}/notes`],
     ['POST', `/api/students/${ID}/notes`],
+    ['POST', `/api/students/${ID}/tags`],
+    ['DELETE', `/api/students/${ID}/tags/x`],
   ])('401 without a token: %s %s', async (method, url) => {
-    const res = await request(app)[method.toLowerCase() as 'get' | 'post'](url);
+    const res = await request(app)[method.toLowerCase() as 'get' | 'post' | 'delete'](url);
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe('UNAUTHENTICATED');
   });
@@ -77,5 +79,51 @@ describe('student card and notes endpoints (without a database)', () => {
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
     const fields = res.body.error.details.map((d: { field: string }) => d.field);
     expect(fields).toEqual(expect.arrayContaining(['type', 'text']));
+  });
+
+  it.each<RoleKey>(['student', 'coordinator'])(
+    '403 on adding and removing a tag for the %s role (S03 is not in the matrix for it)',
+    async (role) => {
+      const add = await request(app)
+        .post(`/api/students/${ID}/tags`)
+        .set(auth([role]))
+        .send({ tag: 'מעקב' });
+      expect(add.status).toBe(403);
+      const remove = await request(app)
+        .delete(`/api/students/${ID}/tags/${encodeURIComponent('מעקב')}`)
+        .set(auth([role]));
+      expect(remove.status).toBe(403);
+    },
+  );
+
+  it('400 VALIDATION_ERROR for a tag that is missing, empty or longer than 30 characters', async () => {
+    for (const body of [{}, { tag: '  ' }, { tag: 'א'.repeat(31) }]) {
+      const res = await request(app)
+        .post(`/api/students/${ID}/tags`)
+        .set(auth(['management']))
+        .send(body);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(res.body.error.details[0].field).toBe('tag');
+    }
+    const remove = await request(app)
+      .delete(`/api/students/${ID}/tags/${encodeURIComponent('א'.repeat(31))}`)
+      .set(auth(['management']));
+    expect(remove.status).toBe(400);
+    expect(remove.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('400 BAD_ID on the tags of an id that is not an ObjectId', async () => {
+    const add = await request(app)
+      .post('/api/students/123/tags')
+      .set(auth(['management']))
+      .send({ tag: 'מעקב' });
+    expect(add.status).toBe(400);
+    expect(add.body.error.code).toBe('BAD_ID');
+    const remove = await request(app)
+      .delete('/api/students/123/tags/x')
+      .set(auth(['management']));
+    expect(remove.status).toBe(400);
+    expect(remove.body.error.code).toBe('BAD_ID');
   });
 });

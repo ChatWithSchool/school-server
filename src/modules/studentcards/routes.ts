@@ -1,12 +1,13 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { Types } from 'mongoose';
-import { User } from '../../models';
+import { Student, User } from '../../models';
 import { authorize } from '../../middleware/authorize';
 import { validateBody } from '../../middleware/validate';
+import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { loadStudentForUser, parseStudentId } from './access';
 import { StudentNote } from './model';
-import { createNoteSchema, type CreateNote } from './schema';
+import { createNoteSchema, tagSchema, type CreateNote, type TagInput } from './schema';
 
 /**
  * Student card (S03) and behavior notes (S06). Contract: openapi/openapi.yaml.
@@ -14,6 +15,8 @@ import { createNoteSchema, type CreateNote } from './schema';
  *  - GET  /students/{id}/tags     S03  StudentTagList
  *  - GET  /students/{id}/notes    S06  StudentNoteList
  *  - POST /students/{id}/notes    S06  (belongs to server B, PEDA-58; written here already)
+ *  - POST   /students/{id}/tags        S03  StudentTagList (server B)
+ *  - DELETE /students/{id}/tags/{tag}  S03  StudentTagList (server B)
  * Authorization: JWT (requireAuth, mounted by the loader) + permission matrix (authorize) and the
  * checks of loadStudentForUser (the institution, the class of a teacher, the child of a parent).
  */
@@ -118,6 +121,47 @@ router.post(
       visibleToParent: body.visibleToParent,
     });
     res.status(201).json({ id: String(created._id) });
+  }),
+);
+
+// Saves the tags of a student and returns them as StudentTagList: { items }.
+async function saveTags(
+  req: Request,
+  studentId: Types.ObjectId,
+  change: { $addToSet: { tags: string } } | { $pull: { tags: string } },
+) {
+  const updated = await Student.findOneAndUpdate(
+    { _id: studentId, institutionId: req.user!.institutionId, deletedAt: null },
+    change,
+    { new: true },
+  ).lean();
+  if (!updated) throw new AppError(404, 'NOT_FOUND', 'התלמיד לא נמצא');
+  return { items: updated.tags ?? [] };
+}
+
+// POST /api/students/:id/tags  (S03). A tag the student already has is not added again.
+router.post(
+  '/students/:id/tags',
+  authorize('S03', 'write'),
+  validateBody(tagSchema),
+  asyncHandler(async (req, res) => {
+    const studentId = parseStudentId(req.params.id);
+    await loadStudentForUser(req, studentId);
+    const { tag } = req.body as TagInput;
+    res.json(await saveTags(req, studentId, { $addToSet: { tags: tag } }));
+  }),
+);
+
+// DELETE /api/students/:id/tags/:tag  (S03). The tag arrives URL-encoded; Express decodes it.
+// Removing a tag the student does not have changes nothing and still answers 200.
+router.delete(
+  '/students/:id/tags/:tag',
+  authorize('S03', 'write'),
+  asyncHandler(async (req, res) => {
+    const studentId = parseStudentId(req.params.id);
+    const { tag } = tagSchema.parse({ tag: req.params.tag });
+    await loadStudentForUser(req, studentId);
+    res.json(await saveTags(req, studentId, { $pull: { tags: tag } }));
   }),
 );
 

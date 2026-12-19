@@ -201,4 +201,46 @@ describeDb('student card and notes API (with a database)', () => {
       expect((await get(parent, `/students/${busyH3}/notes`)).status).toBe(403);
     });
   });
+
+  describe('S03 tags (server B)', () => {
+    const tagsUrl = (studentId: string, tag?: string) =>
+      `/api/students/${studentId}/tags${tag ? `/${encodeURIComponent(tag)}` : ''}`;
+    const addTag = (token: string, studentId: string, tag: string) =>
+      request(app).post(tagsUrl(studentId)).set('Authorization', `Bearer ${token}`).send({ tag });
+    const removeTag = (token: string, studentId: string, tag: string) =>
+      request(app).delete(tagsUrl(studentId, tag)).set('Authorization', `Bearer ${token}`);
+
+    it('adds a tag once, shows it in GET and in the student, and removes it', async () => {
+      const before = (await get(homeroomH3, `/students/${emptyH3}/tags`)).body.items as string[];
+
+      const added = await addTag(homeroomH3, emptyH3, '  תגית בדיקה ');
+      expect(added.status).toBe(200);
+      expect(added.body).toEqual({ items: [...before, 'תגית בדיקה'] });
+
+      const again = await addTag(homeroomH3, emptyH3, 'תגית בדיקה');
+      expect(again.body.items.filter((t: string) => t === 'תגית בדיקה')).toHaveLength(1);
+
+      expect((await get(manager, `/students/${emptyH3}/tags`)).body.items).toContain('תגית בדיקה');
+      expect((await Student.findById(emptyH3).lean())!.tags).toContain('תגית בדיקה');
+
+      const removed = await removeTag(homeroomH3, emptyH3, 'תגית בדיקה');
+      expect(removed.status).toBe(200);
+      expect(removed.body).toEqual({ items: before });
+
+      const missing = await removeTag(homeroomH3, emptyH3, 'תגית שלא קיימת');
+      expect(missing.status).toBe(200);
+      expect(missing.body).toEqual({ items: before });
+    });
+
+    it('a scoped teacher cannot change the tags of a student of another class', async () => {
+      expect((await addTag(homeroomH3, studentH1, 'מעקב')).status).toBe(403);
+      expect((await removeTag(homeroomH3, studentH1, 'מעקב')).status).toBe(403);
+    });
+
+    it('management gets 404 for a student that does not exist', async () => {
+      const res = await addTag(manager, '64b0000000000000000000ff', 'מעקב');
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('NOT_FOUND');
+    });
+  });
 });
