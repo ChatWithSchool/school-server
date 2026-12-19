@@ -8,10 +8,12 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { loadStudentForUser, parseStudentId } from './access';
 import { StudentNote } from './model';
 import { createNoteSchema, tagSchema, type CreateNote, type TagInput } from './schema';
+import { studentSummaryNumbers } from './summary';
 
 /**
  * Student card (S03) and behavior notes (S06). Contract: openapi/openapi.yaml.
  *  - GET  /students/{id}          S03  Student
+ *  - GET  /students/{id}/summary  S03  StudentSummary (the numbers: summary.ts)
  *  - GET  /students/{id}/tags     S03  StudentTagList
  *  - GET  /students/{id}/notes    S06  StudentNoteList
  *  - POST /students/{id}/notes    S06  (belongs to server B, PEDA-58; written here already)
@@ -51,6 +53,21 @@ router.get(
       tags: s.tags ?? [],
       status: s.status ?? 'active',
     });
+  }),
+);
+
+// GET /api/students/:id/summary  (S03). The cards at the top of the student card.
+router.get(
+  '/students/:id/summary',
+  authorize('S03', 'read'),
+  asyncHandler(async (req, res) => {
+    const studentId = parseStudentId(req.params.id);
+    const student = await loadStudentForUser(req, studentId);
+    const numbers = await studentSummaryNumbers(
+      new Types.ObjectId(req.user!.institutionId),
+      studentId,
+    );
+    res.json({ studentId: String(studentId), ...numbers, tags: student.tags ?? [] });
   }),
 );
 
