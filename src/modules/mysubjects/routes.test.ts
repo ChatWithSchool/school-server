@@ -20,4 +20,12 @@ describe('GET /api/me/teaching (without a database)', () => {
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('FORBIDDEN');
   });
+
+  it('rejects a termId that is not an id, with the uniform error format', async () => {
+    const res = await request(app)
+      .get('/api/me/teaching?termId=abc')
+      .set('Authorization', `Bearer ${token(['teacher'])}`);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
 });
