@@ -2,14 +2,24 @@ import { Router } from 'express';
 import { Types } from 'mongoose';
 import { AcademicYear, Institution, Lesson, Room, SchoolClass, User } from '../../models';
 import { authorize } from '../../middleware/authorize';
+import { validateBody } from '../../middleware/validate';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
+import { checkReferences, findConflicts, refuseConflicts } from './conflicts';
+import {
+  lessonInputSchema,
+  validateLessonSchema,
+  type LessonInput,
+  type ValidateLessonInput,
+} from './schema';
 
 /**
  * Timetable editing (T02). Contract: openapi/openapi.yaml.
  *  - GET    /lessons?classId&teacherId&roomId  LessonList   (server A)
- *  - POST   /lessons, POST /lessons/validate,
- *    PUT    /lessons/{id}, DELETE /lessons/{id}              (server B)
+ *  - POST   /lessons            LessonInput           201 { id }       (server B)
+ *  - POST   /lessons/validate   ValidateLessonRequest 200 LessonValidation (server B)
+ *  - PUT    /lessons/{id}       LessonInput           204              (server B)
+ *  - DELETE /lessons/{id}                             204              (server B)
  * Access: management and coordinator (full). No scoped roles on this screen.
  */
 const router = Router();
@@ -72,6 +82,89 @@ router.get(
         period: l.period,
       })),
     });
+  }),
+);
+
+/** The lesson as stored: optional ids become null, the year comes from the class. */
+const toDoc = (body: LessonInput, institutionId: Types.ObjectId, yearId: Types.ObjectId) => ({
+  institutionId,
+  yearId,
+  classId: new Types.ObjectId(body.classId),
+  groupId: body.groupId ? new Types.ObjectId(body.groupId) : null,
+  subjectId: new Types.ObjectId(body.subjectId),
+  teacherId: new Types.ObjectId(body.teacherId),
+  roomId: body.roomId ? new Types.ObjectId(body.roomId) : null,
+  dayOfWeek: body.dayOfWeek,
+  period: body.period,
+});
+
+const lessonId = (id: string) => {
+  if (!Types.ObjectId.isValid(id)) throw new AppError(400, 'BAD_ID', 'מזהה לא תקין');
+  return new Types.ObjectId(id);
+};
+
+// POST /api/lessons/validate: checks a lesson before saving. Conflicts are an answer (200), not
+// an error: the screen shows them and lets the user cancel.
+router.post(
+  '/lessons/validate',
+  authorize('T02', 'write'),
+  validateBody(validateLessonSchema),
+  asyncHandler(async (req, res) => {
+    const body = req.body as ValidateLessonInput;
+    const institutionId = new Types.ObjectId(req.user!.institutionId);
+    const { yearId } = await checkReferences(institutionId, body);
+    const conflicts = await findConflicts(institutionId, yearId, body, body.lessonId);
+    res.json({ ok: conflicts.length === 0, conflicts });
+  }),
+);
+
+// POST /api/lessons
+router.post(
+  '/lessons',
+  authorize('T02', 'write'),
+  validateBody(lessonInputSchema),
+  asyncHandler(async (req, res) => {
+    const body = req.body as LessonInput;
+    const institutionId = new Types.ObjectId(req.user!.institutionId);
+    const { yearId } = await checkReferences(institutionId, body);
+    refuseConflicts(await findConflicts(institutionId, yearId, body));
+    const created = await Lesson.create(toDoc(body, institutionId, yearId));
+    res.status(201).json({ id: String(created._id) });
+  }),
+);
+
+// PUT /api/lessons/:id: replaces the whole lesson (the same LessonInput as POST)
+router.put(
+  '/lessons/:id',
+  authorize('T02', 'write'),
+  validateBody(lessonInputSchema),
+  asyncHandler(async (req, res) => {
+    const id = lessonId(req.params.id);
+    const body = req.body as LessonInput;
+    const institutionId = new Types.ObjectId(req.user!.institutionId);
+    if (!(await Lesson.exists({ _id: id, institutionId }))) {
+      throw new AppError(404, 'NOT_FOUND', 'השיעור לא נמצא');
+    }
+    const { yearId } = await checkReferences(institutionId, body);
+    refuseConflicts(await findConflicts(institutionId, yearId, body, String(id)));
+    await Lesson.updateOne(
+      { _id: id, institutionId },
+      { $set: toDoc(body, institutionId, yearId) },
+    );
+    res.status(204).end();
+  }),
+);
+
+// DELETE /api/lessons/:id. Lessons have no deletedAt: the lesson is removed.
+router.delete(
+  '/lessons/:id',
+  authorize('T02', 'write'),
+  asyncHandler(async (req, res) => {
+    const id = lessonId(req.params.id);
+    const institutionId = new Types.ObjectId(req.user!.institutionId);
+    const removed = await Lesson.findOneAndDelete({ _id: id, institutionId });
+    if (!removed) throw new AppError(404, 'NOT_FOUND', 'השיעור לא נמצא');
+    res.status(204).end();
   }),
 );
 
