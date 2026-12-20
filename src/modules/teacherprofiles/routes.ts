@@ -1,10 +1,19 @@
 import { Router } from 'express';
 import { Types } from 'mongoose';
-import { AcademicYear, Institution, Lesson, StaffProfile, TeachingAssignment, User } from '../../models';
+import {
+  AcademicYear,
+  Institution,
+  Lesson,
+  StaffProfile,
+  TeachingAssignment,
+  User,
+} from '../../models';
 import { authorize } from '../../middleware/authorize';
+import { validateBody } from '../../middleware/validate';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { toDateOnly } from '../../utils/dateOnly';
+import { SELF_FIELDS, staffUpdateSchema, type StaffUpdate } from './schema';
 
 /**
  * Teacher profile (I05). Contract: openapi/openapi.yaml.
@@ -14,6 +23,17 @@ import { toDateOnly } from '../../utils/dateOnly';
  * Access: management sees every card; homeroom / teacher ("scoped") see only their own card.
  */
 const router = Router();
+
+const forbidden = () => new AppError(403, 'FORBIDDEN', 'אין הרשאה לפעולה זו');
+
+/** The active school year, as in schedule (T04) and GET /lessons (T02): Institution.activeYearId first, then status. */
+async function activeYearId(institutionId: Types.ObjectId) {
+  const institution = await Institution.findById(institutionId).select('activeYearId').lean();
+  return (
+    institution?.activeYearId ??
+    (await AcademicYear.findOne({ institutionId, status: 'active' }).select('_id').lean())?._id
+  );
+}
 
 // GET /api/staff/:id
 // GET /staff/available (substitutions) is not caught here: the loader mounts modules in
@@ -26,9 +46,7 @@ router.get(
     if (!Types.ObjectId.isValid(id)) throw new AppError(400, 'BAD_ID', 'מזהה לא תקין');
 
     // "scoped": a teacher may open only her own card, not a colleague's
-    if (req.accessLevel === 'scoped' && id !== req.user!.id) {
-      throw new AppError(403, 'FORBIDDEN', 'אין הרשאה לפעולה זו');
-    }
+    if (req.accessLevel === 'scoped' && id !== req.user!.id) throw forbidden();
 
     const institutionId = new Types.ObjectId(req.user!.institutionId);
     const userId = new Types.ObjectId(id);
@@ -40,12 +58,8 @@ router.get(
     // a user without a staff profile (a parent, a student) is not a staff member
     if (!user || !profile) throw new AppError(404, 'NOT_FOUND', 'איש הצוות לא נמצא');
 
-    // the classes and subjects of the active school year, as assigned in I06. The year is found
-    // as in schedule (T04) and GET /lessons (T02): Institution.activeYearId first, then status.
-    const institution = await Institution.findById(institutionId).select('activeYearId').lean();
-    const yearId =
-      institution?.activeYearId ??
-      (await AcademicYear.findOne({ institutionId, status: 'active' }).select('_id').lean())?._id;
+    // the classes and subjects of the active school year, as assigned in I06
+    const yearId = await activeYearId(institutionId);
     const yearFilter = { institutionId, teacherId: userId, yearId };
 
     const [assignments, lessons] = yearId
@@ -78,6 +92,82 @@ router.get(
         hoursPerWeek: hours.get(key(a.classId, a.subjectId)) ?? 0,
       })),
     });
+  }),
+);
+
+// PATCH /api/staff/:id  StaffUpdate -> 204
+// Shared with I04 (staff list). I04 write is management only, the same as I05 "full", so
+// authorize('I05') covers both screens: a secretary (I04 read) gets 403.
+router.patch(
+  '/staff/:id',
+  authorize('I05', 'write'),
+  validateBody(staffUpdateSchema),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    if (!Types.ObjectId.isValid(id)) throw new AppError(400, 'BAD_ID', 'מזהה לא תקין');
+    const body = req.body as StaffUpdate;
+
+    // "scoped": a teacher edits only her own card, and only her name and phone
+    if (req.accessLevel === 'scoped') {
+      if (id !== req.user!.id) throw forbidden();
+      const allowed: readonly string[] = SELF_FIELDS;
+      if (Object.keys(body).some((k) => !allowed.includes(k))) throw forbidden();
+    }
+
+    const institutionId = new Types.ObjectId(req.user!.institutionId);
+    const userId = new Types.ObjectId(id);
+
+    const [user, profile] = await Promise.all([
+      User.findOne({ _id: userId, institutionId }).lean(),
+      StaffProfile.findOne({ userId, institutionId }).select('_id').lean(),
+    ]);
+    if (!user || !profile) throw new AppError(404, 'NOT_FOUND', 'איש הצוות לא נמצא');
+
+    const isSelf = id === req.user!.id;
+    const wasManager = user.status === 'active' && (user.roles ?? []).includes('management');
+    const losesManagement = body.roles !== undefined && !body.roles.includes('management');
+    const disables = body.status === 'disabled' && user.status !== 'disabled';
+
+    // the same rules as A04 (useradmins): nobody locks herself out, and an institution always
+    // keeps one active manager
+    if (isSelf && disables) throw new AppError(409, 'CONFLICT', 'אי אפשר להשבית את עצמך');
+    if (isSelf && losesManagement && wasManager)
+      throw new AppError(409, 'CONFLICT', 'אי אפשר להוריד תפקיד לעצמך');
+    if (wasManager && (losesManagement || disables)) {
+      const managers = await User.countDocuments({
+        institutionId,
+        status: 'active',
+        roles: 'management',
+      });
+      if (managers <= 1)
+        throw new AppError(409, 'CONFLICT', 'חייב להישאר לפחות מנהל פעיל אחד במוסד');
+    }
+
+    // contract: a staff member who still has lessons in the timetable cannot be disabled
+    if (disables) {
+      const yearId = await activeYearId(institutionId);
+      const hasLessons =
+        yearId && (await Lesson.exists({ institutionId, yearId, teacherId: userId }));
+      if (hasLessons)
+        throw new AppError(
+          409,
+          'CONFLICT',
+          'לאיש הצוות יש שיעורים במערכת השעות. יש להעביר אותם למורה אחר לפני ההשבתה',
+        );
+    }
+
+    const { startDate, ...userFields } = body;
+    if (Object.keys(userFields).length > 0) {
+      await User.updateOne({ _id: userId }, { $set: userFields });
+    }
+    if (startDate !== undefined) {
+      // stored as midnight UTC: toDateOnly (Israel time) gives back the same day
+      await StaffProfile.updateOne(
+        { _id: profile._id },
+        { $set: { startDate: new Date(startDate) } },
+      );
+    }
+    res.status(204).end();
   }),
 );
 
