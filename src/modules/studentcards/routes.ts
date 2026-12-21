@@ -1,6 +1,6 @@
-import { Router, type Request } from 'express';
+import { Router, type Request, type RequestHandler } from 'express';
 import { Types } from 'mongoose';
-import { Student, User } from '../../models';
+import { SchoolClass, Student, User } from '../../models';
 import { authorize } from '../../middleware/authorize';
 import { validateBody } from '../../middleware/validate';
 import { AppError } from '../../utils/AppError';
@@ -34,6 +34,12 @@ router.get(
   authorize('S03', 'read'),
   asyncHandler(async (req, res) => {
     const s = await loadStudentForUser(req, parseStudentId(req.params.id));
+    // className: the name of the student's class in the user's institution, or null
+    const cls = s.classId
+      ? await SchoolClass.findOne({ _id: s.classId, institutionId: req.user!.institutionId })
+          .select('name')
+          .lean()
+      : null;
     res.json({
       id: String(s._id),
       firstName: s.firstName,
@@ -41,6 +47,7 @@ router.get(
       nationalId: s.nationalId,
       birthDate: dateOnly(s.birthDate),
       classId: s.classId ? String(s.classId) : undefined,
+      className: cls?.name ?? null,
       guardians: (s.guardians ?? []).map((g) => ({
         name: g.name,
         relation: g.relation,
@@ -156,10 +163,17 @@ async function saveTags(
   return { items: updated.tags ?? [] };
 }
 
+// Tags are a tool of the staff: a parent (scoped on S03) may see them but not change them.
+const STAFF_ROLES = ['management', 'secretary', 'homeroom', 'teacher'];
+const staffOnly: RequestHandler = (req, _res, next) =>
+  req.user?.roles.some((r) => STAFF_ROLES.includes(r))
+    ? next()
+    : next(new AppError(403, 'FORBIDDEN', 'אין הרשאה לפעולה זו'));
 // POST /api/students/:id/tags  (S03). A tag the student already has is not added again.
 router.post(
   '/students/:id/tags',
   authorize('S03', 'write'),
+  staffOnly,
   validateBody(tagSchema),
   asyncHandler(async (req, res) => {
     const studentId = parseStudentId(req.params.id);
@@ -174,6 +188,7 @@ router.post(
 router.delete(
   '/students/:id/tags/:tag',
   authorize('S03', 'write'),
+  staffOnly,
   asyncHandler(async (req, res) => {
     const studentId = parseStudentId(req.params.id);
     const { tag } = tagSchema.parse({ tag: req.params.tag });

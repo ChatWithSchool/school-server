@@ -126,4 +126,18 @@ describe('student card and notes endpoints (without a database)', () => {
     expect(remove.status).toBe(400);
     expect(remove.body.error.code).toBe('BAD_ID');
   });
+
+  it('403 for a parent on adding and removing a tag (tags are a tool of the staff)', async () => {
+    const add = await request(app)
+      .post(`/api/students/${ID}/tags`)
+      .set(auth(['parent']))
+      .send({ tag: 'מעקב' });
+    expect(add.status).toBe(403);
+    expect(add.body.error.code).toBe('FORBIDDEN');
+    const remove = await request(app)
+      .delete(`/api/students/${ID}/tags/${encodeURIComponent('מעקב')}`)
+      .set(auth(['parent']));
+    expect(remove.status).toBe(403);
+    expect(remove.body.error.code).toBe('FORBIDDEN');
+  });
 });
