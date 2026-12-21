@@ -4541,6 +4541,10 @@ components:
           type: string
           format: date
         classId: *id001
+        className:
+          type: string
+          nullable: true
+          description: 'שם הכיתה של classId, שהשרת ממלא. null כשאין כיתה. מוחזר ב-GET /students/{id} (S03), כי למורה ולהורה אין גישה ל-GET /classes (S04). לא נשלח ב-StudentInput'
         guardians:
           type: array
           items:
