@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DATE_ONLY } from '../../utils/dateOnly';
+import { addDays, DATE_ONLY } from '../../utils/dateOnly';
 
 /** The staff roles in StaffUpdate.roles (openapi.yaml): no parent or student. */
 export const STAFF_ROLES = [
@@ -13,12 +13,6 @@ export const STAFF_ROLES = [
 /** The fields a teacher may change on her own card. Everything else is management only. */
 export const SELF_FIELDS = ['firstName', 'lastName', 'phone'] as const;
 
-// a real calendar day: 2026-02-30 has the right shape but does not exist
-const isRealDay = (s: string) => {
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-};
-
 /** StaffUpdate in openapi.yaml: PATCH /staff/{id}. At least one field. */
 export const staffUpdateSchema = z
   .object({
@@ -31,7 +25,9 @@ export const staffUpdateSchema = z
     startDate: z
       .string()
       .regex(DATE_ONLY, 'תאריך בפורמט YYYY-MM-DD')
-      .refine(isRealDay, 'התאריך לא קיים'),
+      // a real calendar day: 2026-02-30 has the right shape but does not exist. zod runs the
+      // refine after a failed regex too, so the shape is checked again first (as in substitutions)
+      .refine((d) => DATE_ONLY.test(d) && addDays(d, 0) === d, 'התאריך לא קיים'),
     roles: z
       .array(z.enum(STAFF_ROLES))
       .min(1, 'יש לבחור לפחות תפקיד אחד')

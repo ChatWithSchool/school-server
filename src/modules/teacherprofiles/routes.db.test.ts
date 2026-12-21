@@ -88,6 +88,28 @@ describeDb('I05 PATCH /staff/:id (with a database)', () => {
     expect([...card.body.roles].sort()).toEqual(['homeroom', 'teacher']);
   });
 
+  it('a new list of roles keeps the roles outside StaffUpdate (a teacher who is also a parent)', async () => {
+    await User.updateOne({ _id: teacher.id }, { $set: { roles: ['teacher', 'parent'] } });
+    const res = await patch(manager.token, teacher.id, { roles: ['teacher', 'homeroom'] });
+    expect(res.status).toBe(204);
+    const after = await User.findById(teacher.id).lean();
+    expect([...after!.roles].sort()).toEqual(['homeroom', 'parent', 'teacher']);
+  });
+
+  it('an invited staff member cannot be made active here (409): she joins through her invitation', async () => {
+    const profile = await StaffProfile.findOne({ userId: { $ne: teacher.id } }).lean();
+    const id = String(profile!.userId);
+    await User.updateOne({ _id: id }, { $set: { status: 'invited' } });
+    try {
+      const res = await patch(manager.token, id, { status: 'active' });
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('CONFLICT');
+      expect((await User.findById(id).lean())!.status).toBe('invited');
+    } finally {
+      await User.updateOne({ _id: id }, { $set: { status: 'active' } });
+    }
+  });
+
   it('a staff member with lessons in the timetable cannot be disabled (409)', async () => {
     const res = await patch(manager.token, teacher.id, { status: 'disabled' });
     expect(res.status).toBe(409);
@@ -119,7 +141,7 @@ describeDb('I05 PATCH /staff/:id (with a database)', () => {
   });
 
   it('404 for a user who is not a staff member, 400 for a bad body', async () => {
-    const parent = await User.findOne({ roles: 'parent' }).lean();
+    const parent = await User.findOne({ roles: ['parent'] }).lean();
     expect((await patch(manager.token, String(parent!._id), { phone: '0501234567' })).status).toBe(
       404,
     );

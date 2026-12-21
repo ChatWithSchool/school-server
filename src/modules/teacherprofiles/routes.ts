@@ -13,7 +13,7 @@ import { validateBody } from '../../middleware/validate';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { toDateOnly } from '../../utils/dateOnly';
-import { SELF_FIELDS, staffUpdateSchema, type StaffUpdate } from './schema';
+import { SELF_FIELDS, STAFF_ROLES, staffUpdateSchema, type StaffUpdate } from './schema';
 
 /**
  * Teacher profile (I05). Contract: openapi/openapi.yaml.
@@ -130,6 +130,14 @@ router.patch(
 
     // the same rules as A04 (useradmins): nobody locks herself out, and an institution always
     // keeps one active manager
+    // an invited user has no password yet: making her active here would break the invitation
+    // (A02 refuses an existing account) and leave her with no way to sign in
+    if (body.status === 'active' && user.status === 'invited')
+      throw new AppError(
+        409,
+        'CONFLICT',
+        'איש הצוות עדיין לא קיבל את ההזמנה. אי אפשר להפעיל אותו לפני שיצטרף',
+      );
     if (isSelf && disables) throw new AppError(409, 'CONFLICT', 'אי אפשר להשבית את עצמך');
     if (isSelf && losesManagement && wasManager)
       throw new AppError(409, 'CONFLICT', 'אי אפשר להוריד תפקיד לעצמך');
@@ -156,7 +164,15 @@ router.patch(
         );
     }
 
-    const { startDate, ...userFields } = body;
+    const { startDate, ...staffFields } = body;
+    const userFields: Record<string, unknown> = { ...staffFields };
+    // StaffUpdate.roles holds staff roles only: roles outside it (a staff member who is also a
+    // parent here) are kept, or she would lose access to her children
+    if (staffFields.roles) {
+      const staffRoles: readonly string[] = STAFF_ROLES;
+      const kept = (user.roles ?? []).filter((r) => !staffRoles.includes(r));
+      userFields.roles = [...staffFields.roles, ...kept];
+    }
     if (Object.keys(userFields).length > 0) {
       await User.updateOne({ _id: userId }, { $set: userFields });
     }
