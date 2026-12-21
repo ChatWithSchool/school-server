@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { Types } from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 import { AcademicYear, Institution, Lesson, Room, SchoolClass, User } from '../../models';
 import { authorize } from '../../middleware/authorize';
 import { validateBody } from '../../middleware/validate';
@@ -164,6 +164,11 @@ router.delete(
     const institutionId = new Types.ObjectId(req.user!.institutionId);
     const removed = await Lesson.findOneAndDelete({ _id: id, institutionId });
     if (!removed) throw new AppError(404, 'NOT_FOUND', 'השיעור לא נמצא');
+    // the substitutions (T03) of the lesson go with it. The collection is reached directly: a
+    // module may not import another module's model.
+    await mongoose.connection
+      .collection('lesson_substitutions')
+      .deleteMany({ institutionId, lessonId: removed._id });
     res.status(204).end();
   }),
 );

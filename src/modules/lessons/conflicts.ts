@@ -76,10 +76,12 @@ export async function findConflicts(
     period: body.period,
     ...(selfId ? { _id: { $ne: oid(selfId) } } : {}),
   }).lean();
-  const others = sameSlot.filter(
-    (l) => !(body.groupId && l.groupId && String(l.groupId) === body.groupId),
-  );
+  const others = sameSlot;
   if (!others.length) return conflicts;
+  // lessons of the same cross-class group share the teacher and the room on purpose; the class
+  // is still checked, so two lessons of one group in the same class are caught
+  const sameGroup = (l: { groupId?: unknown }) =>
+    Boolean(body.groupId && l.groupId && String(l.groupId) === body.groupId);
 
   // names for the messages
   const ids = (values: unknown[]) => [...new Set(values.filter(Boolean).map(String))];
@@ -108,7 +110,8 @@ export async function findConflicts(
     const lessonId = String(other._id);
     const subject = name(subjects, other.subjectId);
     const className = name(classes, other.classId);
-    if (String(other.teacherId) === body.teacherId) {
+    const grouped = sameGroup(other);
+    if (!grouped && String(other.teacherId) === body.teacherId) {
       conflicts.push({
         type: 'teacher',
         lessonId,
@@ -122,7 +125,7 @@ export async function findConflicts(
         message: `לכיתה ${className} כבר יש שיעור ${subject} ${when}.`,
       });
     }
-    if (body.roomId && other.roomId && String(other.roomId) === body.roomId) {
+    if (!grouped && body.roomId && other.roomId && String(other.roomId) === body.roomId) {
       conflicts.push({
         type: 'room',
         lessonId,
@@ -133,7 +136,10 @@ export async function findConflicts(
   return conflicts;
 }
 
-/** A save with a conflict (an inactive room too) is refused with 409. */
+/**
+ * A save with a conflict (an inactive room too) is refused with 409. No details: Error.details in
+ * the contract is a list of { field, message }; the full list of conflicts comes from /validate.
+ */
 export function refuseConflicts(conflicts: LessonConflict[]): void {
-  if (conflicts.length) throw new AppError(409, 'CONFLICT', conflicts[0].message, { conflicts });
+  if (conflicts.length) throw new AppError(409, 'CONFLICT', conflicts[0].message);
 }

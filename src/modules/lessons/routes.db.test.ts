@@ -98,6 +98,8 @@ describeDb('T02 lessons, writing (with a database)', () => {
     const res = await as(coordinator).create(bodyOf(lesson!));
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('CONFLICT');
+    // Error.details in the contract is a list of { field, message }: the conflicts are not sent here
+    expect(res.body.error.details).toBeUndefined();
     expect(await Lesson.countDocuments()).toBe(before);
   });
 
@@ -138,6 +140,25 @@ describeDb('T02 lessons, writing (with a database)', () => {
     expect((await as(coordinator).update(created.body.id, body)).status).toBe(404);
   });
 
+  it('DELETE removes the substitutions (T03) of the lesson, and only them', async () => {
+    const lesson = await Lesson.findOne().lean();
+    const created = await as(coordinator).create({ ...bodyOf(lesson!), roomId: null, ...FREE });
+    expect(created.status).toBe(201);
+
+    const subs = mongoose.connection.collection('lesson_substitutions');
+    const base = { institutionId: lesson!.institutionId, substituteTeacherId: lesson!.teacherId };
+    const kept = await subs.countDocuments({ lessonId: lesson!._id });
+    await subs.insertMany([
+      { ...base, lessonId: new Types.ObjectId(created.body.id), date: '2026-12-25' },
+      { ...base, lessonId: lesson!._id, date: '2099-01-01' },
+    ]);
+
+    expect((await as(coordinator).remove(created.body.id)).status).toBe(204);
+    expect(await subs.countDocuments({ lessonId: new Types.ObjectId(created.body.id) })).toBe(0);
+    expect(await subs.countDocuments({ lessonId: lesson!._id })).toBe(kept + 1);
+    await subs.deleteOne({ lessonId: lesson!._id, date: '2099-01-01' });
+  });
+
   it('a cross-class group: its lessons share a slot, and each one blocks its class', async () => {
     const lesson = await Lesson.findOne().lean();
     const [a, b] = await SchoolClass.find({ yearId: lesson!.yearId }).limit(2).lean();
@@ -161,6 +182,10 @@ describeDb('T02 lessons, writing (with a database)', () => {
       teacherId: String(other!._id),
     });
     expect(check.body.conflicts.map((c: { type: string }) => c.type)).toEqual(['class']);
+
+    // a second lesson of the same group in class a: teacher and room are shared, the class is not
+    const twice = await as(coordinator).validate({ ...group, classId: String(a._id) });
+    expect(twice.body.conflicts.map((c: { type: string }) => c.type)).toEqual(['class']);
 
     await as(coordinator).remove(first.body.id);
     await as(coordinator).remove(second.body.id);
