@@ -1,11 +1,21 @@
 import { Router, Request, Response } from 'express';
-import { Types } from 'mongoose';
-import { Assessment, Grade } from '../../models';
+import mongoose, { Types } from 'mongoose';
+import {
+  AcademicYear,
+  Assessment,
+  Grade,
+  SchoolClass,
+  Student,
+  Subject,
+  TeachingAssignment,
+} from '../../models';
 import { authorize } from '../../middleware/authorize';
+import { validateBody } from '../../middleware/validate';
 import { AppError } from '../../utils/AppError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { parsePagination, toPage } from '../../utils/pagination';
 import { getScopedClassIds } from '../../services/scope';
+import { assessmentInputSchema, type AssessmentInput } from './schema';
 
 const router = Router();
 
@@ -42,7 +52,7 @@ function summarize(rawScores: Array<number | null | undefined>) {
  * GET /api/assessments?page=1&size=25 (G04): the assessments, newest first, as AssessmentPage.
  * Management (full) sees the whole institution. A teacher (scoped) sees only her own assessments,
  * in her own classes. gradedCount = how many grades were entered (score not null).
- * POST /assessments (writing) is server B (sprint 3).
+ * POST and PUT (writing) are below.
  */
 router.get(
   '/assessments',
@@ -195,6 +205,207 @@ router.get(
     });
 
     res.json({ items });
+  }),
+);
+
+// ---------------------------------------------------------------------------------------------
+// G04 · server B: POST /assessments and PUT /assessments/{id}
+// ---------------------------------------------------------------------------------------------
+
+const invalid = (field: string, message: string) =>
+  new AppError(400, 'VALIDATION_ERROR', 'הנתונים שנשלחו אינם תקינים', [{ field, message }]);
+
+/**
+ * The term a date falls in, read straight from the `terms` collection (the Term model belongs to
+ * the terms module, I03). No date, or a date outside every term: null.
+ */
+async function termOf(institutionId: string, date: string | null | undefined) {
+  if (!date) return null;
+  const term = await mongoose.connection.collection('terms').findOne(
+    {
+      institutionId: new Types.ObjectId(institutionId),
+      startDate: { $lte: date },
+      endDate: { $gte: date },
+    },
+    { projection: { _id: 1 } },
+  );
+  return term ? (term._id as Types.ObjectId) : null;
+}
+
+/**
+ * Checks the class, subject and group (a group of the active year), and finds the teacher of the
+ * assessment.
+ * A teacher (scoped) only for a class and subject she teaches in the active year: else 403.
+ * Management (full): the teacher assigned to that class and subject; none is a 400.
+ */
+async function resolveTarget(req: Request, body: AssessmentInput) {
+  const institutionId = req.user!.institutionId;
+  const year = await AcademicYear.findOne({ institutionId, status: 'active' }).lean();
+  if (!year) throw new AppError(404, 'NOT_FOUND', 'לא נמצאה שנת לימודים פעילה');
+
+  const [cls, subject, group] = await Promise.all([
+    SchoolClass.exists({ _id: body.classId, institutionId }),
+    Subject.exists({ _id: body.subjectId, institutionId }),
+    body.groupId
+      ? mongoose.connection.collection('groups').findOne(
+          {
+            _id: new Types.ObjectId(body.groupId),
+            institutionId: new Types.ObjectId(institutionId),
+            yearId: year._id,
+          },
+          { projection: { _id: 1 } },
+        )
+      : null,
+  ]);
+  if (!cls) throw new AppError(404, 'NOT_FOUND', 'הכיתה לא נמצאה');
+  if (!subject) throw new AppError(404, 'NOT_FOUND', 'המקצוע לא נמצא');
+  if (body.groupId && !group) throw invalid('groupId', 'הקבוצה לא נמצאה');
+
+  const assignment = { institutionId, yearId: year._id, classId: body.classId };
+  let teacherId: Types.ObjectId;
+  if (req.accessLevel === 'scoped') {
+    const teaches = await TeachingAssignment.exists({
+      ...assignment,
+      subjectId: body.subjectId,
+      teacherId: req.user!.id,
+    });
+    if (!teaches) throw new AppError(403, 'FORBIDDEN', 'אי אפשר ליצור מבחן לכיתה שאינה שלך');
+    teacherId = new Types.ObjectId(req.user!.id);
+  } else {
+    const ta = await TeachingAssignment.findOne({ ...assignment, subjectId: body.subjectId })
+      .select('teacherId')
+      .lean();
+    if (!ta) throw invalid('subjectId', 'אין מורה משובץ לכיתה ולמקצוע האלה');
+    teacherId = ta.teacherId as Types.ObjectId;
+  }
+  return { yearId: year._id, teacherId, termId: await termOf(institutionId, body.date) };
+}
+
+/**
+ * An empty grade (score null) for every active student of the class, or of the group when the
+ * assessment is for a group: G01 can enter grades at once, and G08 counts it as open.
+ */
+async function createEmptyGrades(
+  institutionId: string,
+  assessmentId: Types.ObjectId,
+  body: AssessmentInput,
+  updatedBy: string,
+) {
+  const filter: Record<string, unknown> = {
+    institutionId,
+    classId: body.classId,
+    status: 'active',
+    deletedAt: null,
+  };
+  if (body.groupId) {
+    const members = await mongoose.connection
+      .collection('group_members')
+      .find({ groupId: new Types.ObjectId(body.groupId) }, { projection: { studentId: 1 } })
+      .toArray();
+    delete filter.classId;
+    filter._id = { $in: members.map((m) => m.studentId) };
+  }
+  const students = await Student.find(filter).select('_id').lean();
+  if (!students.length) return;
+  await Grade.insertMany(
+    students.map((s) => ({
+      institutionId,
+      assessmentId,
+      studentId: s._id,
+      score: null,
+      updatedBy,
+    })),
+  );
+}
+
+/** POST /api/assessments (G04): creates an assessment, with an empty grade for each student. */
+router.post(
+  '/assessments',
+  authorize('G04', 'write'),
+  validateBody(assessmentInputSchema),
+  asyncHandler(async (req, res) => {
+    const body = req.body as AssessmentInput;
+    const institutionId = req.user!.institutionId;
+    const target = await resolveTarget(req, body);
+    const created = await Assessment.create({
+      institutionId,
+      ...target,
+      classId: body.classId,
+      groupId: body.groupId ?? null,
+      subjectId: body.subjectId,
+      title: body.title,
+      type: body.type,
+      date: body.date ?? null,
+      weight: body.weight,
+    });
+    await createEmptyGrades(institutionId, created._id, body, req.user!.id);
+    res.status(201).json({ id: String(created._id) });
+  }),
+);
+
+/**
+ * PUT /api/assessments/{id} (G04): edits an assessment; 204, no body. A teacher edits only her
+ * own. After a grade was entered: the term and the weight stay (409, as in the contract), and so
+ * do the class, the group and the subject, which the entered grades belong to.
+ */
+router.put(
+  '/assessments/:id',
+  authorize('G04', 'write'),
+  validateBody(assessmentInputSchema),
+  asyncHandler(async (req, res) => {
+    const body = req.body as AssessmentInput;
+    const institutionId = req.user!.institutionId;
+    const { id } = req.params;
+    const found = Types.ObjectId.isValid(id)
+      ? await Assessment.findOne({ _id: id, institutionId }).lean()
+      : null;
+    if (!found) throw new AppError(404, 'NOT_FOUND', 'המבחן לא נמצא');
+    if (req.accessLevel === 'scoped' && String(found.teacherId) !== req.user!.id)
+      throw new AppError(403, 'FORBIDDEN', 'אפשר לערוך רק מבחן שלך');
+
+    const target = await resolveTarget(req, body);
+    const same = (a: unknown, b: unknown) => String(a ?? null) === String(b ?? null);
+    const moved =
+      !same(found.classId, body.classId) ||
+      !same(found.subjectId, body.subjectId) ||
+      !same(found.groupId, body.groupId);
+
+    const graded = await Grade.exists({ assessmentId: found._id, score: { $ne: null } });
+    if (graded) {
+      if (!same(found.termId, target.termId) || !same(found.weight, body.weight))
+        throw new AppError(409, 'CONFLICT', 'כבר הוזנו ציונים: אי אפשר לשנות מחצית או משקל');
+      if (moved)
+        throw new AppError(
+          409,
+          'CONFLICT',
+          'כבר הוזנו ציונים: אי אפשר להעביר את המבחן לכיתה, לקבוצה או למקצוע אחר',
+        );
+    }
+
+    // weight is optional: a body without it clears it
+    await Assessment.updateOne(
+      { _id: found._id },
+      {
+        $set: {
+          ...(moved ? { teacherId: target.teacherId } : {}),
+          termId: target.termId,
+          classId: body.classId,
+          groupId: body.groupId ?? null,
+          subjectId: body.subjectId,
+          title: body.title,
+          type: body.type,
+          date: body.date ?? null,
+          ...(body.weight === undefined ? {} : { weight: body.weight }),
+        },
+        ...(body.weight === undefined ? { $unset: { weight: 1 } } : {}),
+      },
+    );
+    // no grade was entered: the empty grades follow the new class or group
+    if (moved) {
+      await Grade.deleteMany({ assessmentId: found._id });
+      await createEmptyGrades(institutionId, found._id, body, req.user!.id);
+    }
+    res.status(204).end();
   }),
 );
 
