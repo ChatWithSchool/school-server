@@ -41,10 +41,16 @@ describe('createStructureSchema', () => {
     ).toBe(true);
   });
 
+  it.each([1, 12])('accepts order %s', (order) => {
+    expect(structure({ ...level, order }).success).toBe(true);
+  });
+
   it.each([
     ['no levels', []],
     ['a level without a name', [{ ...level, name: ' ' }]],
     ['a level without an order', [{ name: 'ז', classCount: 2 }]],
+    ['order 0', [{ ...level, order: 0 }]],
+    ['order 13', [{ ...level, order: 13 }]],
     ['no classes', [{ ...level, classCount: 0 }]],
     ['a huge number of classes', [{ ...level, classCount: 1_000_000 }]],
     ['fewer names than classes', [{ ...level, classNames: ['ז1'] }]],

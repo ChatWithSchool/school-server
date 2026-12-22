@@ -47,12 +47,15 @@ const gradeLevelSchema = z
       .trim()
       .min(1, 'חובה שם שכבה')
       .max(20, 'שם השכבה ארוך מדי'),
+    // the grade number (א=1 ... יב=12), whatever the institution type
     order: z
       .number({
         required_error: 'חובה מיקום שכבה',
         invalid_type_error: 'מיקום השכבה חייב להיות מספר',
       })
-      .int('מיקום השכבה חייב להיות מספר שלם'),
+      .int('מיקום השכבה חייב להיות מספר שלם')
+      .min(1, 'מיקום השכבה חייב להיות בין 1 ל-12')
+      .max(12, 'מיקום השכבה חייב להיות בין 1 ל-12'),
     classCount: z
       .number({
         required_error: 'חובה מספר כיתות',
