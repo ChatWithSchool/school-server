@@ -105,37 +105,61 @@ describeDb('PUT /classes/:id/teaching-assignments (with a database)', () => {
 
   it('removes the assignment when teacherId is null, without deleting grades', async () => {
     const gradesBefore = await Grade.countDocuments();
+    // a class of another year in the profile must survive the edit of this class
+    const otherYearClass = new Types.ObjectId();
+    await StaffProfile.updateOne(
+      { userId: ids.engTeacher },
+      { $addToSet: { classIds: otherYearClass } },
+    );
 
     expect((await put(ids.ENG, null)).status).toBe(204);
 
     expect(await TeachingAssignment.countDocuments({ classId, subjectId: ids.ENG })).toBe(0);
     expect(await Grade.countDocuments()).toBe(gradesBefore);
     const eng = await StaffProfile.findOne({ userId: ids.engTeacher }).lean();
-    expect(eng!.classIds.map(String)).not.toContain(classId);
+    const engClasses = eng!.classIds.map(String);
+    expect(engClasses).not.toContain(classId);
+    expect(engClasses).toContain(String(otherYearClass));
+    // the other classes the ENG teacher teaches stay in the profile
+    expect(engClasses.length).toBeGreaterThan(1);
   });
 
-  it('rejects an unknown subject and a non-teacher in the standard format', async () => {
-    const response = await put(new Types.ObjectId().toHexString(), ids.secretary);
+  it('keeps the class for a former teacher who still teaches another subject there', async () => {
+    // the coordinator teaches MATH in the class (from an earlier test) and now also ENG
+    expect((await put(ids.ENG, ids.coordinator)).status).toBe(204);
+    expect((await put(ids.ENG, null)).status).toBe(204);
 
-    expect(response.status).toBe(400);
-    expect(response.body.error).toEqual({
-      code: 'VALIDATION_ERROR',
-      message: 'הנתונים שנשלחו אינם תקינים',
-      details: [
-        { field: 'subjectId', message: 'המקצוע לא נמצא במוסד' },
-        { field: 'teacherId', message: 'המורה לא נמצא במוסד או שאינו מורה פעיל' },
-      ],
-    });
+    const coordinator = await StaffProfile.findOne({ userId: ids.coordinator }).lean();
+    expect(coordinator!.classIds.map(String)).toContain(classId);
   });
 
-  it('rejects a disabled teacher', async () => {
-    const response = await put(ids.MATH, ids.disabled);
+  it('returns 404 for a subject that is not in the institution', async () => {
+    const response = await put(new Types.ObjectId().toHexString(), ids.engTeacher);
 
-    expect(response.status).toBe(400);
-    expect(response.body.error.details).toEqual([
-      { field: 'teacherId', message: 'המורה לא נמצא במוסד או שאינו מורה פעיל' },
-    ]);
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ error: { code: 'NOT_FOUND', message: 'המקצוע לא נמצא' } });
   });
+
+  it('returns 404 for a teacher that is not in the institution', async () => {
+    const response = await put(ids.MATH, new Types.ObjectId().toHexString());
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ error: { code: 'NOT_FOUND', message: 'המורה לא נמצא' } });
+  });
+
+  it.each(['secretary', 'disabled'])(
+    'rejects a %s user of the institution as a teacher',
+    async (who) => {
+      const response = await put(ids.MATH, ids[who]);
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toEqual({
+        code: 'VALIDATION_ERROR',
+        message: 'הנתונים שנשלחו אינם תקינים',
+        details: [{ field: 'teacherId', message: 'המשתמש אינו מורה פעיל' }],
+      });
+    },
+  );
 
   it('returns 404 for a class that does not exist in the institution', async () => {
     const response = await put(ids.MATH, null, new Types.ObjectId().toHexString());

@@ -113,4 +113,25 @@ describe('teaching assignments route permissions', () => {
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('BAD_ID');
   });
+
+  it('rejects a malformed class id on read', async () => {
+    const response = await request(app)
+      .get('/api/classes/abc/teaching-assignments')
+      .set('Authorization', `Bearer ${tokenFor(['management'])}`);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('BAD_ID');
+  });
+
+  it('validates the body before looking up the class', async () => {
+    const response = await request(app)
+      .put(path)
+      .set('Authorization', `Bearer ${tokenFor(['management'])}`)
+      .send({ subjectId: '64b000000000000000000010' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(response.body.error.message).toBe('הנתונים שנשלחו אינם תקינים');
+    expect(response.body.error.details).toEqual([expect.objectContaining({ field: 'teacherId' })]);
+  });
 });
