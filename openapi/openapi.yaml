@@ -1812,6 +1812,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: שם כיתה שכבר קיים בשכבה אחרת באותה שנה (CONFLICT). שום דבר לא נשמר
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /invites:
     get:
       tags:
