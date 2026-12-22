@@ -19,7 +19,7 @@ function ownDatabase(uri: string): string {
 
 const DAY = 86_400_000;
 
-describeDb('POST and DELETE /api/invites (with a database)', () => {
+describeDb('POST, resend and DELETE /api/invites (with a database)', () => {
   jest.setTimeout(60_000);
   const app = createApp();
   const managerId = new Types.ObjectId();
@@ -35,6 +35,8 @@ describeDb('POST and DELETE /api/invites (with a database)', () => {
     request(app).post('/api/invites').set('Authorization', auth).send(body);
   const cancel = (id: string) =>
     request(app).delete(`/api/invites/${id}`).set('Authorization', auth);
+  const resend = (id: string) =>
+    request(app).post(`/api/invites/${id}/resend`).set('Authorization', auth);
   const tokenOf = (mailBody: string) => /\/join\/([0-9a-f]{64})/.exec(mailBody)![1];
 
   beforeAll(async () => {
@@ -149,6 +151,80 @@ describeDb('POST and DELETE /api/invites (with a database)', () => {
     });
     expect(res.status).toBe(400);
     expect(res.body.error.details[0].field).toBe('classIds');
+  });
+
+  it('resends a pending invite: a new link, a new expiry, and the old link stops working', async () => {
+    const to = email();
+    const created = await create({ email: to, role: 'teacher', message: 'ברוכה הבאה' });
+    await Invite.updateOne(
+      { _id: created.body.id },
+      { $set: { expiresAt: new Date(Date.now() + DAY) } },
+    );
+
+    const res = await resend(created.body.id);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      id: created.body.id,
+      mail: {
+        to,
+        subject: 'הזמנה להצטרף לתיכון הדוגמה',
+        body: expect.stringContaining('ברוכה הבאה'),
+        sentAt: expect.any(String),
+      },
+    });
+
+    // the same invite, valid again for the full period
+    expect(await Invite.countDocuments({ email: to })).toBe(1);
+    const saved = (await Invite.findById(created.body.id).lean())!;
+    expect(saved.status).toBe('pending');
+    expect((saved.expiresAt.getTime() - Date.now()) / DAY).toBeGreaterThan(
+      INVITE_EXPIRY_DAYS - 0.01,
+    );
+
+    const oldLink = await request(app).get(`/api/invites/${tokenOf(created.body.mail.body)}`);
+    expect(oldLink.status).toBe(404);
+    const newLink = await request(app).get(`/api/invites/${tokenOf(res.body.mail.body)}`);
+    expect(newLink.body).toMatchObject({ email: to, status: 'valid' });
+  });
+
+  it.each([
+    ['accepted', DAY],
+    ['revoked', DAY],
+    ['expired', -DAY],
+    ['pending', -DAY], // past its date: counts as expired
+  ])(
+    'does not resend an invite that is %s (expires in %d ms): 409 CONFLICT',
+    async (status, ms) => {
+      const invite = await Invite.create({
+        institutionId: instId,
+        email: email(),
+        role: 'teacher',
+        status,
+        tokenHash: `resend-${n}`,
+        invitedBy: managerId,
+        expiresAt: new Date(Date.now() + ms),
+      });
+      const res = await resend(String(invite._id));
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('CONFLICT');
+      const saved = await Invite.findById(invite._id).select('+tokenHash').lean();
+      expect(saved).toMatchObject({ status, tokenHash: `resend-${n}` });
+    },
+  );
+
+  it('does not resend an unknown invite or one from another institution: 404', async () => {
+    expect((await resend(String(new Types.ObjectId()))).status).toBe(404);
+    const foreign = await Invite.create({
+      institutionId: new Types.ObjectId(),
+      email: email(),
+      role: 'teacher',
+      tokenHash: `foreign-resend-${n}`,
+      invitedBy: managerId,
+      expiresAt: new Date(Date.now() + DAY),
+    });
+    expect((await resend(String(foreign._id))).status).toBe(404);
+    const saved = await Invite.findById(foreign._id).select('+tokenHash').lean();
+    expect(saved!.tokenHash).toBe(`foreign-resend-${n}`);
   });
 
   it('cancels a pending invite: 204, revoked, and the link stops working at once', async () => {

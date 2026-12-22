@@ -90,11 +90,12 @@ describe('GET /api/invites (no database needed)', () => {
   });
 });
 
-describe('POST and DELETE /api/invites (no database needed)', () => {
+describe('POST, resend and DELETE /api/invites (no database needed)', () => {
   const manager = () => `Bearer ${tokenFor(['management'])}`;
 
   it.each([
     ['post', '/api/invites'],
+    ['post', '/api/invites/64b000000000000000000009/resend'],
     ['delete', '/api/invites/64b000000000000000000009'],
   ] as const)('%s requires a token', async (method, url) => {
     const res = await request(app)[method](url);
@@ -103,17 +104,20 @@ describe('POST and DELETE /api/invites (no database needed)', () => {
   });
 
   it.each<RoleKey>(['secretary', 'teacher', 'parent'])(
-    'is forbidden for %s, on both create and cancel',
+    'is forbidden for %s, on create, resend and cancel',
     async (role) => {
       const auth = `Bearer ${tokenFor([role])}`;
       const created = await request(app)
         .post('/api/invites')
         .set('Authorization', auth)
         .send({ email: 'a@school.example', role: 'teacher' });
+      const resent = await request(app)
+        .post('/api/invites/64b000000000000000000009/resend')
+        .set('Authorization', auth);
       const cancelled = await request(app)
         .delete('/api/invites/64b000000000000000000009')
         .set('Authorization', auth);
-      expect([created.status, cancelled.status]).toEqual([403, 403]);
+      expect([created.status, resent.status, cancelled.status]).toEqual([403, 403, 403]);
       expect(created.body.error.code).toBe('FORBIDDEN');
     },
   );
@@ -128,6 +132,14 @@ describe('POST and DELETE /api/invites (no database needed)', () => {
       code: 'VALIDATION_ERROR',
       details: [{ field: 'studentIds', message: 'הזמנת הורה דורשת קישור לילד אחד לפחות' }],
     });
+  });
+
+  it('rejects a bad id on resend with 400 BAD_ID', async () => {
+    const res = await request(app)
+      .post('/api/invites/not-an-id/resend')
+      .set('Authorization', manager());
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_ID');
   });
 
   it('rejects a bad id on cancel with 400 BAD_ID', async () => {
