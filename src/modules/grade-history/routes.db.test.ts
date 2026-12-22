@@ -20,6 +20,7 @@ describeDb('G03 grade history (with a database)', () => {
   let teacher = '';
   let otherTeacher = '';
   let historyUrl = '';
+  let names = {};
 
   const login = async (email: string) => {
     const res = await request(app).post('/api/auth/login').send({ email, password: DEMO_PASSWORD });
@@ -63,6 +64,11 @@ describeDb('G03 grade history (with a database)', () => {
     }
     const list = await request(app).get(gradesUrl).set(auth);
     historyUrl = `/api/grades/${list.body.items[0].id}/history`;
+    names = {
+      changedByName: `${user!.firstName} ${user!.lastName}`,
+      studentName: `${student!.firstName} ${student!.lastName}`,
+      subjectName: subject!.name,
+    };
   });
   afterAll(async () => {
     await mongoose.connection.dropDatabase();
@@ -75,6 +81,15 @@ describeDb('G03 grade history (with a database)', () => {
     expect(newest.status).toBe(200);
     expect(newest.body.items.map((i: { newScore: number }) => i.newScore)).toEqual([90, 75]);
     expect(newest.body.items[0]).toMatchObject({ oldScore: 75, newScore: 90, reason: null });
+  });
+
+  it('returns the names of who changed, the student and the subject, to every role', async () => {
+    for (const token of [teacher, management]) {
+      const res = await request(app).get(historyUrl).set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(200);
+      expect(res.body.items).toHaveLength(2);
+      for (const item of res.body.items) expect(item).toMatchObject(names);
+    }
   });
 
   it('forbids a teacher of another class (403), and shows the history to management', async () => {
