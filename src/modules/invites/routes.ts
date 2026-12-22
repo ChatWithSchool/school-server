@@ -14,7 +14,8 @@ import { createInviteSchema, type CreateInvite } from './schema';
 /**
  * A07 · inviting users and pending invites. The screen has no collection of its own: it reads
  * Invite, User and Role from the core (`import { Invite, User, Role } from '../../models'`).
- * Server A: GET /invites. Server B: POST /invites and DELETE /invites/:id (writes to invites).
+ * Server A: GET /invites. Server B: POST /invites, POST /invites/:id/resend and
+ * DELETE /invites/:id (writes to invites).
  */
 const router = Router();
 
@@ -99,6 +100,18 @@ router.get(
 export const INVITE_EXPIRY_DAYS = 7;
 const DAY = 86_400_000;
 
+/** A new secret for the link, and what is stored for it: only the hash, and when it expires. */
+function newLink(now: Date) {
+  const token = crypto.randomBytes(32).toString('hex');
+  return {
+    token,
+    stored: {
+      tokenHash: crypto.createHash('sha256').update(token).digest('hex'),
+      expiresAt: new Date(now.getTime() + INVITE_EXPIRY_DAYS * DAY),
+    },
+  };
+}
+
 /** The link in the email opens A02 in the client: /join/:token. */
 export function inviteLink(token: string): string {
   const origin = env.CORS_ORIGIN.split(',')[0].trim().replace(/\/$/, '');
@@ -173,7 +186,7 @@ router.post(
     if (!inst) throw new AppError(404, 'NOT_FOUND', 'המוסד לא נמצא');
 
     // The token goes out only in the link; only its hash is stored.
-    const token = crypto.randomBytes(32).toString('hex');
+    const { token, stored } = newLink(now);
     // a second request at the same moment hits the unique index: 409 DUPLICATE
     const created = await Invite.create({
       institutionId,
@@ -182,15 +195,51 @@ router.post(
       classIds: body.classIds,
       studentIds: body.studentIds,
       message: body.message,
-      tokenHash: crypto.createHash('sha256').update(token).digest('hex'),
+      ...stored,
       status: 'pending',
       invitedBy: req.user!.id,
-      expiresAt: new Date(now.getTime() + INVITE_EXPIRY_DAYS * DAY),
     });
 
     res.status(201).json({
       id: String(created._id),
       mail: inviteMail(body.email, inst.name, inviteLink(token), body.message),
+    });
+  }),
+);
+
+// POST /api/invites/:id/resend  (A07 · שליחה חוזרת)
+// אין גוף לבקשה. התשובה (200): InviteSendResult. נוצר קישור חדש, התוקף מתחדש, והקישור הקודם נפסל.
+router.post(
+  '/invites/:id/resend',
+  authorize('A07', 'write'),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    if (!Types.ObjectId.isValid(id)) throw new AppError(400, 'BAD_ID', 'מזהה הזמנה לא תקין');
+
+    const institutionId = req.user!.institutionId;
+    const now = new Date();
+    const [exists, inst] = await Promise.all([
+      Invite.exists({ _id: id, institutionId }),
+      Institution.findById(institutionId).select('name').lean(),
+    ]);
+    if (!exists) throw new AppError(404, 'NOT_FOUND', 'ההזמנה לא נמצאה');
+    if (!inst) throw new AppError(404, 'NOT_FOUND', 'המוסד לא נמצא');
+
+    // The check and the update are one step, so an invite that was accepted or cancelled a moment
+    // ago does not get a new link. Replacing the hash is what makes the old link stop working.
+    const { token, stored } = newLink(now);
+    const invite = await Invite.findOneAndUpdate(
+      { _id: id, institutionId, ...statusFilter('pending', now) },
+      { $set: stored },
+      { new: true },
+    ).lean();
+    if (!invite) {
+      throw new AppError(409, 'CONFLICT', 'ההזמנה כבר לא ממתינה ואי אפשר לשלוח אותה שוב');
+    }
+
+    res.json({
+      id: String(invite._id),
+      mail: inviteMail(invite.email, inst.name, inviteLink(token), invite.message ?? undefined),
     });
   }),
 );
