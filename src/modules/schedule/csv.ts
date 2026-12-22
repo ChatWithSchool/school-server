@@ -3,6 +3,8 @@ const BOM = '\uFEFF';
 /**
  * Text that Excel would run as a formula (CSV injection): a name such as "=HYPERLINK(...)" is
  * written with a leading apostrophe so it stays plain text. Numbers are written as they are.
+ * The apostrophe is part of the file text: the import (deferred from v1-lite) must remove it when
+ * a cell starts with an apostrophe followed by one of these characters, or "-a" comes back as "'-a".
  */
 const FORMULA_START = /^[=+\-@\t\r]/;
 

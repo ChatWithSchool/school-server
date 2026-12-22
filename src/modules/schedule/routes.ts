@@ -18,9 +18,7 @@ router.get(
       institution?.activeYearId ??
       (await AcademicYear.findOne({ institutionId, status: 'active' }).select('_id').lean())?._id;
     const lessons = activeYear
-      ? await Lesson.find({ institutionId, yearId: activeYear })
-          .sort({ dayOfWeek: 1, period: 1 })
-          .lean()
+      ? await Lesson.find({ institutionId, yearId: activeYear }).lean()
       : [];
 
     const ids = (values: unknown[]) => [...new Set(values.map(String))];
