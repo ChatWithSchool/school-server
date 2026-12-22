@@ -147,10 +147,20 @@ describeDb('student card and notes API (with a database)', () => {
       for (const field of ['firstName', 'lastName', 'nationalId', 'classId']) {
         expect(res.body[field]).toBeTruthy();
       }
+      expect(res.body.className).toBe('ח3');
       expect(Array.isArray(res.body.guardians)).toBe(true);
       expect(Array.isArray(res.body.tags)).toBe(true);
       expect(res.body).not.toHaveProperty('institutionId');
       expect(res.body).not.toHaveProperty('deletedAt');
+    });
+
+    it('className is null for a student without a class', async () => {
+      const before = await Student.findById(emptyH3).lean();
+      await Student.updateOne({ _id: emptyH3 }, { $unset: { classId: 1 } });
+      const res = await get(manager, `/students/${emptyH3}`);
+      expect(res.status).toBe(200);
+      expect(res.body.className).toBeNull();
+      await Student.updateOne({ _id: emptyH3 }, { classId: before!.classId });
     });
 
     it('GET /students/:id/tags returns { items } with the tags of the student', async () => {
@@ -199,6 +209,58 @@ describeDb('student card and notes API (with a database)', () => {
       expect((await get(parent, `/students/${busyH3}/tags`)).status).toBe(200);
       expect((await get(parent, `/students/${studentH1}`)).status).toBe(403);
       expect((await get(parent, `/students/${busyH3}/notes`)).status).toBe(403);
+      // tags are a tool of the staff: the parent sees them but may not change them
+      const add = await request(app)
+        .post(`/api/students/${busyH3}/tags`)
+        .set('Authorization', `Bearer ${parent}`)
+        .send({ tag: 'מעקב' });
+      expect(add.status).toBe(403);
+      const remove = await request(app)
+        .delete(`/api/students/${busyH3}/tags/${encodeURIComponent('מעקב')}`)
+        .set('Authorization', `Bearer ${parent}`);
+      expect(remove.status).toBe(403);
+    });
+  });
+
+  describe('S03 tags (server B)', () => {
+    const tagsUrl = (studentId: string, tag?: string) =>
+      `/api/students/${studentId}/tags${tag ? `/${encodeURIComponent(tag)}` : ''}`;
+    const addTag = (token: string, studentId: string, tag: string) =>
+      request(app).post(tagsUrl(studentId)).set('Authorization', `Bearer ${token}`).send({ tag });
+    const removeTag = (token: string, studentId: string, tag: string) =>
+      request(app).delete(tagsUrl(studentId, tag)).set('Authorization', `Bearer ${token}`);
+
+    it('adds a tag once, shows it in GET and in the student, and removes it', async () => {
+      const before = (await get(homeroomH3, `/students/${emptyH3}/tags`)).body.items as string[];
+
+      const added = await addTag(homeroomH3, emptyH3, '  תגית בדיקה ');
+      expect(added.status).toBe(200);
+      expect(added.body).toEqual({ items: [...before, 'תגית בדיקה'] });
+
+      const again = await addTag(homeroomH3, emptyH3, 'תגית בדיקה');
+      expect(again.body.items.filter((t: string) => t === 'תגית בדיקה')).toHaveLength(1);
+
+      expect((await get(manager, `/students/${emptyH3}/tags`)).body.items).toContain('תגית בדיקה');
+      expect((await Student.findById(emptyH3).lean())!.tags).toContain('תגית בדיקה');
+
+      const removed = await removeTag(homeroomH3, emptyH3, 'תגית בדיקה');
+      expect(removed.status).toBe(200);
+      expect(removed.body).toEqual({ items: before });
+
+      const missing = await removeTag(homeroomH3, emptyH3, 'תגית שלא קיימת');
+      expect(missing.status).toBe(200);
+      expect(missing.body).toEqual({ items: before });
+    });
+
+    it('a scoped teacher cannot change the tags of a student of another class', async () => {
+      expect((await addTag(homeroomH3, studentH1, 'מעקב')).status).toBe(403);
+      expect((await removeTag(homeroomH3, studentH1, 'מעקב')).status).toBe(403);
+    });
+
+    it('management gets 404 for a student that does not exist', async () => {
+      const res = await addTag(manager, '64b0000000000000000000ff', 'מעקב');
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('NOT_FOUND');
     });
   });
 });
