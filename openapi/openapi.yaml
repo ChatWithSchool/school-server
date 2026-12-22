@@ -5444,10 +5444,19 @@ components:
           type: string
         studentId:
           type: string
+        studentName:
+          type: string
+          description: שם התלמיד (שם פרטי ושם משפחה). השרת מצרף אותו. חסר כשהתלמיד לא נמצא
         assessmentId:
           type: string
+        subjectName:
+          type: string
+          description: שם המקצוע של המבחן. השרת מצרף אותו. חסר כשהמקצוע לא נמצא
         changedBy:
           type: string
+        changedByName:
+          type: string
+          description: שם מי ששינה את הציון (שם פרטי ושם משפחה). השרת מצרף אותו, כי למורה אין גישה ל-GET /staff (I04). חסר כשהמשתמש לא נמצא
         oldScore:
           type: number
           nullable: true
