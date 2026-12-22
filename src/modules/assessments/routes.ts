@@ -233,7 +233,8 @@ async function termOf(institutionId: string, date: string | null | undefined) {
 }
 
 /**
- * Checks the class, subject and group, and finds the teacher of the assessment.
+ * Checks the class, subject and group (a group of the active year), and finds the teacher of the
+ * assessment.
  * A teacher (scoped) only for a class and subject she teaches in the active year: else 403.
  * Management (full): the teacher assigned to that class and subject; none is a 400.
  */
@@ -250,6 +251,7 @@ async function resolveTarget(req: Request, body: AssessmentInput) {
           {
             _id: new Types.ObjectId(body.groupId),
             institutionId: new Types.ObjectId(institutionId),
+            yearId: year._id,
           },
           { projection: { _id: 1 } },
         )

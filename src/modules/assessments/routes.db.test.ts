@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { createApp } from '../../app';
 import { connectDb, disconnectDb } from '../../db/connect';
-import { Assessment, Grade, SchoolClass, Student, Subject, User } from '../../models';
+import { AcademicYear, Assessment, Grade, SchoolClass, Student, Subject, User } from '../../models';
 import { DEMO_PASSWORD, seedCore } from '../../seed/core';
 import { stfMail } from '../../seed/names';
 import { seedShared } from '../../seed/shared';
@@ -206,6 +206,60 @@ describeDb('GET /api/assessments (with a database)', () => {
       expect(title.status).toBe(204);
       expect((await Assessment.findById(created).lean())!.title).toBe('בוחן פרק 5 (מתוקן)');
       expect(await Grade.countDocuments({ assessmentId: created, score: 90 })).toBe(1);
+    });
+
+    it('saves the term that the date falls in', async () => {
+      const year = await AcademicYear.findOne({ status: 'active' }).lean();
+      const terms = mongoose.connection.collection('terms');
+      const common = { institutionId: year!.institutionId, yearId: year!._id, status: 'open' };
+      const { insertedId: first } = await terms.insertOne({
+        ...common,
+        name: 'מחצית א (בדיקה)',
+        startDate: '2026-09-01',
+        endDate: '2027-01-29',
+      });
+      const { insertedId: second } = await terms.insertOne({
+        ...common,
+        name: 'מחצית ב (בדיקה)',
+        startDate: '2027-01-30',
+        endDate: '2027-06-30',
+      });
+
+      const res = await post(teacher, { ...base(), classId: classes['ח1'], date: '2027-03-15' });
+      expect(res.status).toBe(201);
+      expect(String((await Assessment.findById(res.body.id).lean())!.termId)).toBe(String(second));
+
+      // a date that moves it, with no grades yet, moves the term too
+      const moved = await put(teacher, res.body.id, {
+        ...base(),
+        classId: classes['ח1'],
+        date: '2026-11-10',
+      });
+      expect(moved.status).toBe(204);
+      expect(String((await Assessment.findById(res.body.id).lean())!.termId)).toBe(String(first));
+
+      // no date: no term
+      const none = await post(teacher, { ...base(), classId: classes['ח1'] });
+      expect((await Assessment.findById(none.body.id).lean())!.termId).toBeNull();
+
+      await terms.deleteMany({ _id: { $in: [first, second] } });
+    });
+
+    it('accepts only a group of the active year', async () => {
+      const year = await AcademicYear.findOne({ status: 'active' }).lean();
+      const groups = mongoose.connection.collection('groups');
+      const { insertedId: old } = await groups.insertOne({
+        institutionId: year!.institutionId,
+        yearId: new mongoose.Types.ObjectId(),
+        name: 'קבוצה משנה קודמת',
+        type: 'study',
+      });
+
+      const res = await post(teacher, { ...base(), classId: classes['ח1'], groupId: String(old) });
+      expect(res.status).toBe(400);
+      expect(res.body.error.details).toEqual([{ field: 'groupId', message: 'הקבוצה לא נמצאה' }]);
+
+      await groups.deleteOne({ _id: old });
     });
   });
 });
