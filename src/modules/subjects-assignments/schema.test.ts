@@ -1,4 +1,24 @@
-import { createSubjectSchema } from './schema';
+import { createSubjectSchema, assignTeacherSchema } from './schema';
+
+describe('assign teacher schema', () => {
+  const subjectId = '64b000000000000000000010';
+  const teacherId = '64b000000000000000000020';
+
+  it('accepts a teacher or null to remove the assignment', () => {
+    expect(assignTeacherSchema.safeParse({ subjectId, teacherId }).success).toBe(true);
+    expect(assignTeacherSchema.safeParse({ subjectId, teacherId: null }).success).toBe(true);
+  });
+
+  it('requires both fields and valid ids', () => {
+    expect(assignTeacherSchema.safeParse({ subjectId }).success).toBe(false);
+    const parsed = assignTeacherSchema.safeParse({ subjectId: 'x', teacherId });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]).toMatchObject({
+      path: ['subjectId'],
+      message: 'מזהה מקצוע לא תקין',
+    });
+  });
+});
 
 describe('subject schemas', () => {
   it('trims and validates subject input', () => {
