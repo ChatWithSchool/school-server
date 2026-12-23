@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { Student } from '../../models/student.model';
-import { Assessment, Grade, GradeHistory } from '../../models';
+import { Assessment, Grade, GradeHistory, Subject, User } from '../../models';
 import { GradeFeedback } from '../../models/gradeFeedback.model';
 import { authorize } from '../../middleware/authorize';
 import { validateBody } from '../../middleware/validate';
@@ -160,11 +160,32 @@ router.get(
       });
     }
 
+    // שמות: שאילתה אחת למקצועות ואחת לכותבי המשובים, מסוננות לפי המוסד.
+    // לתלמיד ולהורה אין גישה ל-GET /subjects ול-GET /users, לכן השרת מצרף את השמות.
+    const subjectIds = [...bySubject.keys()];
+    const authorIds = [...new Set(feedbackDocs.map((f) => String(f.authorId)))];
+    const [subjectDocs, authorDocs] = await Promise.all([
+      subjectIds.length
+        ? Subject.find({ _id: { $in: subjectIds }, institutionId }).select('name').lean()
+        : [],
+      authorIds.length
+        ? User.find({ _id: { $in: authorIds }, institutionId })
+            .select('firstName lastName')
+            .lean()
+        : [],
+    ]);
+    const subjectNameById = new Map(subjectDocs.map((s) => [String(s._id), s.name]));
+    const authorNameById = new Map(
+      authorDocs.map((u) => [String(u._id), `${u.firstName} ${u.lastName}`]),
+    );
+
     const subjects = [...bySubject.entries()].map(([subjectId, { entries, gradeIds }]) => {
       entries.sort((x, y) => (x.date ?? '').localeCompare(y.date ?? ''));
       const average = round2(entries.reduce((s, e) => s + e.score, 0) / entries.length);
       return {
         subjectId,
+        // שדה חובה בחוזה: מחרוזת ריקה אם המקצוע נמחק או לא במוסד
+        subjectName: subjectNameById.get(subjectId) ?? '',
         average,
         trend: calculateTrend(entries),
         grades: entries,
@@ -172,13 +193,19 @@ router.get(
           .filter((f) => gradeIds.has(String(f.gradeId)))
           .map((f) => ({
             authorId: String(f.authorId),
+            authorName: authorNameById.get(String(f.authorId)) ?? '',
             text: f.text,
             createdAt: f.createdAt,
           })),
       };
     });
 
-    res.json({ studentId: id, termId: termId ?? null, subjects });
+    res.json({
+      studentId: id,
+      studentName: `${student.firstName} ${student.lastName}`,
+      termId: termId ?? null,
+      subjects,
+    });
   }),
 );
 
